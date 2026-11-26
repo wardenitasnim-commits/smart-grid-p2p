@@ -44,7 +44,7 @@ def main():
             msg = "Règles du smart contract (PythonLedger)"
         return ledger, msg
 
-    session = Session(forecaster, ledger_factory)
+    session = Session(forecaster, ledger_factory, verbose=True)
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kw):

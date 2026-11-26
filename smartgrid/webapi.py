@@ -15,11 +15,16 @@ from .simulation import DEFAULT_FRAUD, SmartGrid, TOKEN_SCALE
 class Session:
     """Une simulation en cours, pilotée pas à pas depuis le navigateur."""
 
-    def __init__(self, forecaster, make_ledger_fn):
+    def __init__(self, forecaster, make_ledger_fn, verbose=False):
+        self.verbose = verbose            # True : affiche chaque appel dans le terminal du serveur
         self.forecaster = forecaster
         self.make_ledger_fn = make_ledger_fn
         self.lock = threading.Lock()
         self.reset(ai=True, fraud=False, quota_kwh=8.0)
+
+    def _log(self, message):
+        if self.verbose:
+            print(message)
 
     # ---------- commandes ----------
     def reset(self, ai, fraud, quota_kwh):
@@ -29,7 +34,7 @@ class Session:
                               fraud=DEFAULT_FRAUD if fraud else None,
                               ledger=ledger, quota_wh=int(quota_kwh * 1000))
         self.readings, self.done = [], False
-        print(f"[serveur] nouvelle simulation : IA={ai} fraude={fraud} quota={quota_kwh} kWh | {self.ledger_msg}")
+        self._log(f"[serveur] nouvelle simulation : IA={ai} fraude={fraud} quota={quota_kwh} kWh | {self.ledger_msg}")
 
     def step(self):
         if self.done:                       # nouvelle journée : on repart de 6h
@@ -41,7 +46,7 @@ class Session:
              "expected": s["expected_kw"], "flagged": s["flagged"]} for s in snap]})
         if h >= 20:
             self.done = True
-        print(f"[serveur] SmartGrid.step() à {int(h):02d}h{int(round((h % 1) * 60)):02d} : "
+        self._log(f"[serveur] SmartGrid.step() à {int(h):02d}h{int(round((h % 1) * 60)):02d} : "
               f"{len(self.grid.trades)} échanges, {len(self.grid.anomalies)} alertes IA, {len(self.grid.chain.chain)} blocs")
 
     def day(self):
@@ -54,7 +59,7 @@ class Session:
         for b in self.grid.chain.chain:
             if b["data"].get("type") == "trade":
                 b["data"]["energy_kwh"] = 999
-                print(f"[serveur] falsification du bloc #{b['index']} (sans recalcul des hash)")
+                self._log(f"[serveur] falsification du bloc #{b['index']} (sans recalcul des hash)")
                 return
 
     # ---------- état publié ----------

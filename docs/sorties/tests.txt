@@ -1,0 +1,14 @@
+OK  test_conservation_energie_et_jetons
+OK  test_chaine_valide_puis_altere
+OK  test_ia_meilleure_que_les_baselines
+OK  test_peu_de_faux_positifs
+OK  test_fraude_detectee_et_neutralisee
+OK  test_repli_sans_scikit_learn
+OK  test_contrat_execute_les_echanges
+OK  test_quota_journalier_respecte
+OK  test_contrat_refuse_les_echanges_invalides
+OK  test_pas_d_echange_gratuit
+OK  test_api_web_reflete_la_simulation_python
+    (ignoré : web3/solc indisponible : ModuleNotFoundError)
+OK  test_web3_optionnel
+Tous les tests passent ✅  (12 tests)

@@ -1,0 +1,13 @@
+# Cœur du projet (simulation, contrat Python, IA, démo console, tests)
+numpy
+scikit-learn      # optionnel : sans lui, l'IA bascule sur une régression par créneau horaire (numpy)
+
+# Dashboard Streamlit et génération du rapport
+streamlit
+pandas
+matplotlib
+
+# Vrai smart contract Solidity exécuté via web3 (optionnel, voir README)
+# web3
+# eth-tester[py-evm]
+# py-solc-x

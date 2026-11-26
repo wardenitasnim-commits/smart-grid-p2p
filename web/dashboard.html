@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Grid P2P</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --text:#16202a; --muted:#5b6876; --border:#e1e5ea; --grid:#e9ecef;
+  --accent:#d97a00; --ok:#17794d; --bad:#c0392b; --warn:#a56a00;
+  --s1:#d97a00; --s2:#2b7bd8; --s3:#1f9d8f; --s4:#b4478f;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11161b; --card:#1a2129; --text:#e9eef3; --muted:#9aa7b4; --border:#2a343e; --grid:#252f39;
+    --accent:#f5a623; --ok:#4cc38a; --bad:#ff7a6b; --warn:#f0b85a;
+    --s1:#f5a623; --s2:#5aa2f0; --s3:#4fd1c0; --s4:#d97bb8;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.55rem;margin:0 0 2px}
+h2{font-size:1.05rem;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:8px 14px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.danger{border-color:var(--bad);color:var(--bad)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--s2);outline-offset:2px}
+.opts{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;align-items:center}
+.opts label{display:flex;align-items:center;gap:7px}
+.opts input[type=range]{width:150px}
+.bar{height:8px;background:var(--grid);border-radius:99px;overflow:hidden;margin-top:12px}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .15s}
+.hourlabel{font-size:.85rem;color:var(--muted);margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
+.kpi small{color:var(--muted);display:block}
+.kpi b{font-size:1.35rem}
+.ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+canvas{width:100%;height:250px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.85rem;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:6px 9px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.82rem}
+.note{color:var(--muted);font-size:.88rem}
+.banner{border-radius:8px;padding:8px 12px;margin:8px 0;font-size:.9rem;border:1px solid var(--border)}
+.banner.bad{border-color:var(--bad);color:var(--bad)}
+.banner.ok{border-color:var(--ok);color:var(--ok)}
+.banner.warn{border-color:var(--warn);color:var(--warn)}
+details summary{cursor:pointer;font-weight:600}
+ol,ul{margin:6px 0 0;padding-left:22px}
+@media (max-width:520px){ .opts input[type=range]{width:110px} canvas{height:210px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>☀️ Plateforme P2P de partage d'énergie solaire</h1>
+  <p class="sub">Compteurs intelligents simulés · échanges exécutés par un smart contract (quotas) · blockchain · contrôle par IA. <span id="srcInfo">Tout s'exécute dans votre navigateur, sans installation.</span></p>
+  <div id="srcBadge" class="banner ok" style="margin:0 0 12px">Mode autonome : simulation JavaScript calculée dans le navigateur. Pour afficher les données du code Python : <code>python scripts/serve_dashboard.py</code>.</div>
+
+  <div class="card">
+    <div class="controls">
+      <button class="primary" id="btnPlay">🎬 Lecture automatique</button>
+      <button id="btnStep">▶️ Un pas (30 min)</button>
+      <button id="btnDay">⏩ Journée complète</button>
+      <button class="danger" id="btnReset">🔄 Réinitialiser</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optAI" checked> IA (prévision + détection de fraude)</label>
+      <label><input type="checkbox" id="optFraud"> Simuler une fraude (Maison Delta ×2, 11h–14h)</label>
+      <label>Quota de vente <input type="range" id="optQuota" min="1" max="20" step="0.5" value="8"> <b id="quotaVal">8</b> kWh/jour</label>
+      <label>Vitesse <input type="range" id="optSpeed" min="60" max="1200" step="20" value="300"> <b id="speedVal">300</b> ms</label>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="hourlabel" id="hourLabel"></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><small>Échanges exécutés par le contrat</small><b id="kTrades">0</b></div>
+    <div class="kpi"><small>Blocs de la blockchain</small><b id="kBlocks">0</b></div>
+    <div class="kpi"><small>Intégrité de la chaîne</small><b id="kValid">—</b></div>
+    <div class="kpi"><small>Alertes de fraude (IA)</small><b id="kAnom">0</b></div>
+    <div class="kpi"><small>Refus du contrat</small><b id="kRej">0</b></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>1. Production déclarée par les compteurs (kW)</h2><canvas id="cProd"></canvas><div class="legend" id="lProd"></div></div>
+    <div class="card"><h2>2. Consommation (kW)</h2><canvas id="cCons"></canvas><div class="legend" id="lCons"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Bilan par foyer et quotas du smart contract</h2>
+    <div class="tablewrap"><table id="tBilan"></table></div>
+    <p class="note">Les soldes sont lus dans le contrat. Le contrat compte en milli-jetons (1 jeton = 1000 unités) pour qu'un petit échange ne soit jamais gratuit à cause de l'arrondi.</p>
+    <div id="rejBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>4. Intelligence artificielle</h2>
+    <div id="aiInfo" class="note"></div>
+    <canvas id="cAI"></canvas><div class="legend" id="lAI"></div>
+    <div id="anomBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>5. Derniers échanges enregistrés dans le contrat</h2>
+    <div class="tablewrap"><table id="tTrades"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>6. Historique immuable (blockchain)</h2>
+    <div class="controls">
+      <button class="danger" id="btnTamper">✏️ Falsifier un ancien échange</button>
+      <span class="note">Modifie le premier échange (999 kWh) sans recalculer les hash : la chaîne doit devenir invalide.</span>
+    </div>
+    <div id="chainBanner"></div>
+    <div class="tablewrap"><table id="tChain"></table></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Utilisation du tableau de bord</summary>
+      <ol>
+        <li>Laissez l'IA cochée, sans fraude, puis « Lecture automatique » : production, consommation, échanges et blocs apparaissent en direct.</li>
+        <li>Cochez « Simuler une fraude » : Maison Delta double sa production déclarée de 11h à 14h. L'IA lève des alertes et ramène la valeur à ce qui est plausible.</li>
+        <li>Décochez l'IA avec la fraude active : Delta gagne des jetons en trop, personne ne le détecte.</li>
+        <li>Baissez le quota à 3 kWh : les vendeurs atteignent leur limite et le contrat refuse les ventes suivantes.</li>
+        <li>Cliquez sur « Falsifier un ancien échange » : la blockchain devient invalide.</li>
+      </ol>
+      <p class="note"><b>Deux modes.</b> Servie par <code>scripts/serve_dashboard.py</code>, la page affiche les données calculées par le code Python du projet (bandeau « serveur Python »). Ouverte directement (double-clic), elle utilise une copie de la logique en JavaScript, avec une régression par créneau horaire pour l'IA : les principes et les ordres de grandeur sont les mêmes, les valeurs exactes diffèrent légèrement.</p>
+    </details>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   SHA-256 (synchrone, sans dépendance) : empreinte des blocs
+   ===================================================================== */
+const SHA_K = (() => {
+  const primes = []; for (let n = 2; primes.length < 64; n++) { if (primes.every(p => n % p)) primes.push(n); }
+  return primes.map(p => Math.floor((Math.cbrt(p) % 1) * 4294967296) >>> 0);
+})();
+const SHA_H0 = (() => {
+  const primes = [2, 3, 5, 7, 11, 13, 17, 19];
+  return primes.map(p => Math.floor((Math.sqrt(p) % 1) * 4294967296) >>> 0);
+})();
+function sha256(str) {
+  const bytes = new TextEncoder().encode(str), l = bytes.length;
+  const padded = new Uint8Array(((l + 9 + 63) >> 6) << 6);
+  padded.set(bytes); padded[l] = 0x80;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 4, (l * 8) >>> 0);
+  dv.setUint32(padded.length - 8, Math.floor(l * 8 / 4294967296));
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  let H = SHA_H0.slice(); const w = new Uint32Array(64);
+  for (let i = 0; i < padded.length; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = dv.getUint32(i + j * 4);
+    for (let j = 16; j < 64; j++) {
+      const s0 = rotr(w[j - 15], 7) ^ rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+      const s1 = rotr(w[j - 2], 17) ^ rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let j = 0; j < 64; j++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA_K[j] + w[j]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H = [a, b, c, d, e, f, g, h].map((v, k) => (H[k] + v) >>> 0);
+  }
+  return H.map(x => x.toString(16).padStart(8, "0")).join("");
+}
+
+/* =====================================================================
+   Aléatoire reproductible
+   ===================================================================== */
+class RNG {
+  constructor(seed) { let a = seed | 0; this.next = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  u(a = 0, b = 1) { return a + (b - a) * this.next(); }
+  n(m = 0, s = 1) { let u = 0; while (u === 0) u = this.next(); const v = this.next(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+}
+
+/* =====================================================================
+   Modèle solaire et météo (comme solar.py)
+   ===================================================================== */
+const PRICE = 15, SCALE = 1000, STEP = 0.5;
+const HOURS = Array.from({ length: 29 }, (_, i) => 6 + i * STEP);
+const clearSky = h => (h < 6 || h > 20) ? 0 : Math.exp(-(((h - 13) / 3.5) ** 2));
+const ambient = (h, base) => base + 8 * Math.exp(-(((h - 15) / 4) ** 2));
+function pvPerKwp(h, cloud, temp, noise = 1) {
+  const cs = clearSky(h); if (cs === 0) return 0;
+  return Math.max(0, cs * (1 - 0.75 * cloud) * (1 - 0.004 * (temp - 25)) * noise);
+}
+class Weather {
+  constructor(seed) { this.rng = new RNG(seed); this.cloud = 0.3; this.base = 22; }
+  newDay() { this.base = this.rng.u(16, 30); this.cloud = this.rng.u(0.1, 0.6); }
+  sample(h) {
+    this.cloud = Math.min(1, Math.max(0, 0.85 * this.cloud + 0.15 * this.rng.u() + this.rng.n(0, 0.05)));
+    return [this.cloud, ambient(h, this.base) + this.rng.n(0, 0.5)];
+  }
+}
+
+/* =====================================================================
+   IA : régression par créneau horaire, entraînée dans le navigateur
+   ===================================================================== */
+function solve3(A, b) {
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let i = 0; i < 3; i++) {
+    let p = i; for (let r = i + 1; r < 3; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    [M[i], M[p]] = [M[p], M[i]];
+    for (let r = i + 1; r < 3; r++) { const f = M[r][i] / M[i][i]; for (let c = i; c < 4; c++) M[r][c] -= f * M[i][c]; }
+  }
+  const x = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) { let s = M[i][3]; for (let c = i + 1; c < 3; c++) s -= M[i][c] * x[c]; x[i] = s / M[i][i]; }
+  return x;
+}
+class Forecaster {
+  constructor(seed = 123, nDays = 300, trainDays = 240) {
+    const w = new Weather(seed), nr = new RNG(seed + 1);
+    const rows = HOURS.map(() => []), test = [];
+    for (let d = 0; d < nDays; d++) {
+      w.newDay();
+      HOURS.forEach((h, k) => {
+        const [c, t] = w.sample(h), y = pvPerKwp(h, c, t, nr.u(0.97, 1.03));
+        (d < trainDays ? rows[k] : test).push({ k, c, t, y });
+      });
+    }
+    this.coef = rows.map(rs => {
+      const A = [[1e-9, 0, 0], [0, 1e-9, 0], [0, 0, 1e-9]], b = [0, 0, 0];
+      rs.forEach(r => { const f = [1, r.c, r.t]; for (let i = 0; i < 3; i++) { b[i] += f[i] * r.y; for (let j = 0; j < 3; j++) A[i][j] += f[i] * f[j]; } });
+      return solve3(A, b);
+    });
+    const res = test.map(r => r.y - this.predictIdx(r.k, r.c, r.t));
+    const mean = res.reduce((a, b) => a + b, 0) / res.length;
+    this.sigma = Math.sqrt(res.reduce((a, b) => a + (b - mean) ** 2, 0) / res.length);
+    this.threshold = Math.max(3 * this.sigma, 0.04);
+    const ym = test.reduce((a, r) => a + r.y, 0) / test.length;
+    this.r2 = 1 - res.reduce((a, r) => a + r * r, 0) / test.reduce((a, r) => a + (r.y - ym) ** 2, 0);
+    this.mae = res.reduce((a, r) => a + Math.abs(r), 0) / res.length;
+    this.falsePositive = res.filter(r => r > this.threshold).length / res.length;
+    this.nTrain = rows.reduce((a, r) => a + r.length, 0); this.nTest = test.length;
+  }
+  predictIdx(k, c, t) { const m = this.coef[k]; return Math.max(0, m[0] + m[1] * c + m[2] * t); }
+  predict(h, c, t) { return this.predictIdx(Math.round((h - 6) / STEP), c, t); }
+}
+
+/* =====================================================================
+   Blockchain locale
+   ===================================================================== */
+class Chain {
+  constructor() { this.blocks = []; this.add({ type: "genesis" }, "0".repeat(64)); }
+  static hash(b) { return sha256(JSON.stringify({ index: b.index, timestamp: b.timestamp, data: b.data, previous_hash: b.previous_hash })); }
+  add(data, prev) {
+    const b = { index: this.blocks.length, timestamp: Math.round(Date.now() / 1000), data, previous_hash: prev ?? this.blocks[this.blocks.length - 1].hash };
+    b.hash = Chain.hash(b); this.blocks.push(b); return b;
+  }
+  validate() {
+    for (let i = 1; i < this.blocks.length; i++) {
+      const cur = this.blocks[i], prev = this.blocks[i - 1];
+      if (cur.hash !== Chain.hash(cur) || cur.previous_hash !== prev.hash) return { ok: false, bad: i };
+    }
+    return { ok: true, bad: -1 };
+  }
+}
+
+/* =====================================================================
+   Smart contract (mêmes règles que EnergyP2P.sol)
+   ===================================================================== */
+class Contract {
+  constructor() { this.h = {}; this.trades = []; }
+  register(name, tokens, quotaWh) { this.h[name] = { energy: 0, tokens, quota: quotaWh, sold: 0 }; }
+  declare(name, wh) { if (wh <= 0) throw new Error("Surplus nul"); this.h[name].energy += wh; }
+  remaining(name) { const s = this.h[name]; return Math.max(0, s.quota - s.sold); }
+  resetDay() { Object.values(this.h).forEach(s => s.sold = 0); }
+  buy(buyer, seller, wh, price) {
+    if (seller === buyer) throw new Error("Auto-achat interdit");
+    if (wh <= 0) throw new Error("Quantite nulle");
+    const s = this.h[seller], b = this.h[buyer];
+    if (s.energy < wh) throw new Error("Surplus insuffisant");
+    if (s.sold + wh > s.quota) throw new Error("Quota journalier depasse");
+    const total = Math.floor(wh * price / 1000);
+    if (b.tokens < total) throw new Error("Jetons insuffisants");
+    s.energy -= wh; s.sold += wh; s.tokens += total; b.tokens -= total;
+    const t = { id: this.trades.length, seller, buyer, energy_wh: wh, price_per_kwh: price, total };
+    this.trades.push(t); return t;
+  }
+}
+
+/* =====================================================================
+   Simulation
+   ===================================================================== */
+const FRAUD = { name: "Maison Delta", factor: 2, from: 11, to: 14 };
+const HOUSES = [
+  { name: "Maison Alpha", kwp: 6, load: 0.5, ev: false },
+  { name: "Maison Beta", kwp: 4, load: 0.7, ev: true },
+  { name: "Appartement Gamma", kwp: 0, load: 0.6, ev: false },
+  { name: "Maison Delta", kwp: 5, load: 0.8, ev: false },
+];
+const consumption = (hh, h, rng) => {
+  const peak = 0.6 * Math.exp(-(((h - 8) / 1.5) ** 2)) + 1.0 * Math.exp(-(((h - 20) / 2) ** 2));
+  let load = hh.load * (0.6 + peak) * rng.u(0.9, 1.1);
+  if (hh.ev && h >= 12 && h <= 16) load += 3.7;
+  return load;
+};
+
+let FORECASTER = null;
+let OPTS = {}, S = null, timer = null;
+
+function readOpts() {
+  OPTS = { ai: $("optAI").checked, fraud: $("optFraud").checked, quotaWh: Math.round(+$("optQuota").value * 1000) };
+}
+let REMOTE = false, busy = false;
+async function api(path) {
+  const r = await fetch(path, { cache: "no-store" });
+  if (!r.ok) throw new Error("API " + r.status);
+  return r.json();
+}
+/* Mode « serveur Python » : S est reconstruit à partir du JSON calculé par SmartGrid (Python). */
+function applyRemote(st) {
+  S = {
+    hh: st.households.map(h => ({ name: h.name, kwp: h.kwp, ev: h.ev, sold: h.sold, bought: h.bought })),
+    contract: { h: Object.fromEntries(st.households.map(h => [h.name, { tokens: h.tokens_milli }])),
+                remaining: n => st.households.find(h => h.name === n).quota_left_wh },
+    chain: { blocks: st.blocks, validate: () => ({ ok: st.valid, bad: st.bad }) },
+    hour: st.hour, done: st.done, readings: st.readings, trades: st.trades,
+    anomalies: st.anomalies, rejected: st.rejected,
+  };
+  FORECASTER = st.forecaster;
+}
+async function newSim() {
+  readOpts();
+  if (REMOTE) {
+    applyRemote(await api(`api/reset?ai=${OPTS.ai ? 1 : 0}&fraud=${OPTS.fraud ? 1 : 0}&quota=${OPTS.quotaWh / 1000}`));
+    return;
+  }
+  const contract = new Contract(), chain = new Chain();
+  const hh = HOUSES.map(h => ({ ...h, sold: 0, bought: 0 }));
+  hh.forEach(h => {
+    contract.register(h.name, 1000 * SCALE, h.kwp > 0 ? OPTS.quotaWh : 0);
+    chain.add({ type: "register", household: h.name, tokens: 1000 });
+  });
+  S = { hh, contract, chain, rng: new RNG(42), weather: new Weather(42), hour: 6, done: false,
+        readings: [], trades: [], anomalies: [], rejected: [], tampered: false };
+  S.weather.newDay();
+}
+function startNewDay() {
+  S.hour = 6; S.done = false; S.readings = []; S.contract.resetDay(); S.weather.newDay();
+}
+
+async function simStep() {
+  if (REMOTE) { applyRemote(await api('api/step')); return; }
+  if (S.done) startNewDay();
+  const h = S.hour, [cloud, temp] = S.weather.sample(h);
+  const expectedPk = OPTS.ai ? FORECASTER.predict(h, cloud, temp) : null;
+  const snap = { hour: h, hh: [] }, sellers = [], buyers = [];
+
+  S.hh.forEach(x => {
+    const noise = S.rng.u(0.97, 1.03), trueProd = x.kwp * pvPerKwp(h, cloud, temp, noise);
+    let reported = trueProd;
+    if (OPTS.fraud && x.name === FRAUD.name && h >= FRAUD.from && h <= FRAUD.to) reported = trueProd * FRAUD.factor;
+    let flagged = false, validated = reported;
+    if (OPTS.ai && x.kwp > 0 && reported / x.kwp - expectedPk > FORECASTER.threshold) {
+      flagged = true; validated = expectedPk * x.kwp;
+      const ev = { type: "anomaly", hour: h, household: x.name, reported_kw: +reported.toFixed(3), expected_kw: +validated.toFixed(3) };
+      S.chain.add({ ...ev }); S.anomalies.push(ev);
+    }
+    const cons = consumption(x, h, S.rng), net = (validated - cons) * STEP;
+    snap.hh.push({ name: x.name, prod: reported, cons, expected: expectedPk === null ? null : expectedPk * x.kwp, flagged });
+    if (net > 0) sellers.push({ x, avail: net }); else if (net < 0) buyers.push({ x, need: -net });
+  });
+
+  // Les vendeurs déclarent leur surplus (Wh entiers) au contrat
+  sellers.forEach(s => {
+    const wh = Math.floor(s.avail * 1000); s.avail = wh / 1000;
+    if (wh > 0) S.contract.declare(s.x.name, wh);
+  });
+
+  // Appariement au prorata des surplus ; le CONTRAT exécute chaque achat
+  buyers.forEach(b => {
+    const totalAvail = sellers.reduce((a, s) => a + s.avail, 0);
+    if (totalAvail <= 1e-9) return;
+    const served = Math.min(b.need, totalAvail);
+    sellers.forEach(s => {
+      if (s.avail <= 1e-9) return;
+      const qty = served * s.avail / totalAvail;
+      let wh = Math.floor(qty * 1000);
+      const rem = S.contract.remaining(s.x.name);
+      if (rem > 0) wh = Math.min(wh, rem);
+      wh = Math.min(wh, Math.floor(S.contract.h[b.x.name].tokens * 1000 / (PRICE * SCALE)));
+      if (wh <= 0) return;
+      try {
+        const t = S.contract.buy(b.x.name, s.x.name, wh, PRICE * SCALE);
+        const kwh = wh / 1000;
+        b.x.bought += kwh; s.x.sold += kwh; s.avail -= kwh;
+        const blk = S.chain.add({ type: "trade", hour: h, seller: s.x.name, buyer: b.x.name, energy_kwh: +kwh.toFixed(4), price_tokens: t.total / SCALE });
+        S.trades.push({ ...t, hour: h, block: blk.index });
+      } catch (e) {
+        S.rejected.push({ hour: h, seller: s.x.name, buyer: b.x.name, energy_wh: wh, reason: e.message });
+      }
+    });
+  });
+
+  S.readings.push(snap);
+  S.hour += STEP;
+  if (S.hour > 20) S.done = true;
+}
+
+/* =====================================================================
+   Affichage
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const f2 = (v, d = 2) => Number(v).toFixed(d);
+const hhmm = h => `${String(Math.floor(h)).padStart(2, "0")}h${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+const COLORS = ["--s1", "--s2", "--s3", "--s4"];
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function drawChart(canvas, series) {
+  const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return;
+  const dpr = window.devicePixelRatio || 1; canvas.width = w * dpr; canvas.height = h * dpr;
+  const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const L = 42, R = 10, T = 8, B = 24;
+  let ymax = 0; series.forEach(s => s.pts.forEach(p => { ymax = Math.max(ymax, p[1]); }));
+  ymax = Math.max(1, Math.ceil(ymax * 1.1));
+  const X = v => L + (v - 6) / 14 * (w - L - R), Y = v => T + (1 - v / ymax) * (h - T - B);
+  c.font = "11px system-ui,sans-serif"; c.lineWidth = 1; c.fillStyle = cssv("--muted"); c.strokeStyle = cssv("--grid");
+  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4, y = Y(v); c.beginPath(); c.moveTo(L, y); c.lineTo(w - R, y); c.stroke(); c.textAlign = "right"; c.fillText(v.toFixed(ymax < 4 ? 1 : 0), L - 6, y + 4); }
+  for (let hr = 6; hr <= 20; hr += 2) { c.textAlign = "center"; c.fillText(hr + "h", X(hr), h - 8); }
+  series.forEach(s => {
+    if (s.pts.length) {
+      c.strokeStyle = cssv(s.color); c.lineWidth = 2; c.setLineDash(s.dash ? [6, 4] : []);
+      c.beginPath(); s.pts.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); c.stroke(); c.setLineDash([]);
+    }
+    if (s.dots) { c.fillStyle = cssv("--bad"); s.dots.forEach(p => { c.beginPath(); c.arc(X(p[0]), Y(p[1]), 4, 0, 7); c.fill(); }); }
+  });
+}
+function legend(el, items) {
+  el.innerHTML = items.map(i => `<span><i style="background:${i.dot ? "var(--bad)" : `var(${i.color})`}${i.dash ? ";opacity:.6" : ""}"></i>${i.name}</span>`).join("");
+}
+function table(el, head, rows, numCols = []) {
+  el.innerHTML = `<tr>${head.map((x, i) => `<th class="${numCols.includes(i) ? "n" : ""}">${x}</th>`).join("")}</tr>` +
+    rows.map(r => `<tr>${r.map((x, i) => `<td class="${numCols.includes(i) ? "n" : ""}">${x}</td>`).join("")}</tr>`).join("");
+}
+
+function render() {
+  const v = S.chain.validate();
+  $("bar").style.width = Math.min(100, Math.max(0, ((S.done ? 20 : S.hour) - 6) / 14 * 100)) + "%";
+  $("hourLabel").textContent = S.done ? "Journée terminée (20h00). « Un pas » démarre un nouveau jour." : `Heure simulée : ${hhmm(S.hour)}`;
+  $("kTrades").textContent = S.trades.length;
+  $("kBlocks").textContent = S.chain.blocks.length;
+  $("kValid").innerHTML = v.ok ? '<span class="ok">✅ Valide</span>' : `<span class="bad">❌ Altérée (bloc ${v.bad})</span>`;
+  $("kAnom").innerHTML = S.anomalies.length ? `<span class="warn">${S.anomalies.length}</span>` : "0";
+  $("kRej").textContent = S.rejected.length;
+
+  // Graphiques 1 et 2
+  const names = S.hh.map(x => x.name);
+  const mk = key => names.map((n, i) => ({ name: n, color: COLORS[i], pts: S.readings.map(r => [r.hour, r.hh[i][key]]) }));
+  drawChart($("cProd"), mk("prod")); legend($("lProd"), names.map((n, i) => ({ name: n, color: COLORS[i] })));
+  drawChart($("cCons"), mk("cons")); legend($("lCons"), names.map((n, i) => ({ name: n, color: COLORS[i] })));
+
+  // Bilan + quotas
+  table($("tBilan"), ["Foyer", "Panneaux (kWc)", "Véhicule élec.", "Vendu (kWh)", "Acheté (kWh)", "Solde (jetons)", "Quota restant (kWh)"],
+    S.hh.map(x => [x.name, x.kwp, x.ev ? "Oui" : "Non", f2(x.sold), f2(x.bought), f2(S.contract.h[x.name].tokens / SCALE),
+      x.kwp > 0 ? f2(S.contract.remaining(x.name) / 1000) : "—"]), [1, 3, 4, 5, 6]);
+  $("rejBox").innerHTML = S.rejected.length
+    ? `<div class="banner bad">${S.rejected.length} échange(s) refusé(s) par le contrat. Dernier : ${S.rejected[S.rejected.length - 1].reason} (${S.rejected[S.rejected.length - 1].seller} → ${S.rejected[S.rejected.length - 1].buyer}).</div>`
+    : `<div class="banner ok">Aucun refus du contrat pour l'instant.</div>`;
+
+  // IA
+  if (!OPTS.ai) {
+    $("aiInfo").innerHTML = '<div class="banner warn">IA désactivée : aucune vérification des mesures des compteurs.</div>';
+    $("cAI").style.display = "none"; $("lAI").innerHTML = ""; $("anomBox").innerHTML = "";
+  } else {
+    $("cAI").style.display = "block";
+    $("aiInfo").innerHTML = `${REMOTE ? "Modèle Python « " + FORECASTER.name + " », entraîné par le serveur" : "Modèle entraîné dans le navigateur"} sur ${FORECASTER.nTrain} mesures, testé sur ${FORECASTER.nTest} mesures de jours jamais vus : R² = <b>${f2(FORECASTER.r2, 4)}</b>, erreur moyenne = ${f2(FORECASTER.mae, 4)} kW/kWc. Seuil d'alerte = <b>${f2(FORECASTER.threshold, 3)}</b> kW/kWc (3 écarts-types, plancher 0,04), fausses alertes estimées : ${f2(FORECASTER.falsePositive * 100, 2)} %.`;
+    const meas = S.readings.map(r => [r.hour, r.hh.reduce((a, x) => a + x.prod, 0)]);
+    const exp = S.readings.map(r => [r.hour, r.hh.reduce((a, x) => a + (x.expected || 0), 0)]);
+    const dots = S.readings.filter(r => r.hh.some(x => x.flagged)).map(r => [r.hour, r.hh.reduce((a, x) => a + x.prod, 0)]);
+    drawChart($("cAI"), [{ name: "Mesuré", color: "--s1", pts: meas, dots }, { name: "Prévu", color: "--s2", pts: exp, dash: true }]);
+    legend($("lAI"), [{ name: "Production totale déclarée (kW)", color: "--s1" }, { name: "Production totale prévue par l'IA", color: "--s2", dash: true }, { name: "Alerte de fraude", dot: true }]);
+    $("anomBox").innerHTML = S.anomalies.length
+      ? `<div class="banner bad">${S.anomalies.length} mesure(s) suspecte(s) bloquée(s) et inscrite(s) dans la blockchain.</div><div class="tablewrap"><table id="tAnom"></table></div>`
+      : `<div class="banner ok">Aucune anomalie détectée.</div>`;
+    if (S.anomalies.length) table($("tAnom"), ["Heure", "Foyer", "Déclaré (kW)", "Retenu (kW)"],
+      S.anomalies.slice(-8).map(a => [hhmm(a.hour), a.household, f2(a.reported_kw), f2(a.expected_kw)]), [2, 3]);
+  }
+
+  // Échanges
+  table($("tTrades"), ["Contrat #", "Heure", "Vendeur", "Acheteur", "Énergie (kWh)", "Total (jetons)", "Bloc"],
+    S.trades.slice(-12).reverse().map(t => [t.id, hhmm(t.hour), t.seller, t.buyer, f2(t.energy_wh / 1000, 3), f2(t.total / SCALE, 3), t.block]), [4, 5]);
+
+  // Blockchain
+  $("chainBanner").innerHTML = v.ok
+    ? '<div class="banner ok">Chaîne valide : chaque bloc contient le hash du précédent et son propre hash est correct.</div>'
+    : `<div class="banner bad">Chaîne ALTÉRÉE : le bloc ${v.bad} ne correspond plus à son empreinte. Toute modification d'un ancien bloc est détectée.</div>`;
+  table($("tChain"), ["Bloc", "Type", "Contenu", "Hash", "Hash précédent"],
+    S.chain.blocks.slice(-10).reverse().map(b => {
+      const d = b.data, txt = d.type === "trade" ? `${d.seller} → ${d.buyer}, ${d.energy_kwh} kWh` : d.type === "anomaly" ? `${d.household} : ${d.reported_kw} kW déclarés` : d.type === "register" ? `${d.household}` : "";
+      return [b.index, d.type, txt, `<code>${b.hash.slice(0, 12)}…</code>`, `<code>${b.previous_hash.slice(0, 12)}…</code>`];
+    }));
+}
+
+/* =====================================================================
+   Commandes
+   ===================================================================== */
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; } $("btnPlay").textContent = "🎬 Lecture automatique"; }
+async function reset() { stopPlay(); await newSim(); render(); }
+function play() {
+  if (timer) { stopPlay(); return; }
+  if (S.done && !REMOTE) startNewDay();
+  $("btnPlay").textContent = "⏸ Pause";
+  timer = setInterval(async () => {
+    if (busy) return; busy = true;
+    try { await simStep(); render(); if (S.done) stopPlay(); } finally { busy = false; }
+  }, +$("optSpeed").value);
+}
+async function runDay() {
+  stopPlay();
+  if (REMOTE) { applyRemote(await api('api/day')); render(); return; }
+  if (S.done) startNewDay(); while (!S.done) await simStep(); render();
+}
+async function tamper() {
+  if (REMOTE) { if (!S.trades.length) { alert("Aucun échange à falsifier : lancez d'abord la simulation."); return; } applyRemote(await api('api/tamper')); render(); return; }
+  const b = S.chain.blocks.find(x => x.data.type === "trade");
+  if (!b) { alert("Aucun échange à falsifier : lancez d'abord la simulation."); return; }
+  b.data.energy_kwh = 999; render();
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
+  FORECASTER = new Forecaster();
+  $("btnPlay").onclick = play;
+  $("btnStep").onclick = async () => { stopPlay(); await simStep(); render(); };
+  $("btnDay").onclick = runDay;
+  $("btnReset").onclick = reset;
+  $("btnTamper").onclick = tamper;
+  ["optAI", "optFraud", "optQuota"].forEach(id => $(id).addEventListener("change", reset));
+  $("optQuota").addEventListener("input", () => { $("quotaVal").textContent = $("optQuota").value; });
+  $("optSpeed").addEventListener("input", () => {
+    $("speedVal").textContent = $("optSpeed").value;
+    if (timer) { stopPlay(); play(); }
+  });
+  window.addEventListener("resize", render);
+  try { await api("api/ping"); REMOTE = true; } catch (e) { REMOTE = false; }
+  if (REMOTE) {
+    $("srcInfo").textContent = "Les données affichées sont calculées par le code Python du projet (serveur local).";
+    $("srcBadge").innerHTML = "✅ Source des données : <b>serveur Python</b> (SmartGrid, contrat, blockchain, IA). Ce navigateur ne fait qu'afficher.";
+  }
+  await newSim(); render();
+  window.App = { sha256, get S() { return S; }, simStep, runDay, reset, get F() { return FORECASTER; }, tamper, get remote() { return REMOTE; } };
+});
+</script>
+</body>
+</html>

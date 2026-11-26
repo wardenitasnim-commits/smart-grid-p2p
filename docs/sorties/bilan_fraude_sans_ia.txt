@@ -1,0 +1,11 @@
+══════════ BILAN DE LA JOURNÉE ══════════
+Foyer                Vendu (kWh)  Acheté (kWh)  Solde (jetons)
+Maison Alpha                6.03          0.00         1090.48
+Maison Beta                 0.31          8.88          871.39
+Appartement Gamma           0.00          3.30          950.46
+Maison Delta                5.85          0.00         1087.67
+
+Échanges : 62 | alertes IA : 0 | refus du contrat : 0 | blocs : 67
+Énergie vendue = énergie achetée : OUI
+Jetons conservés (4 × 1000)      : OUI
+Blockchain valide                : OUI ✅

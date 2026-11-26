@@ -91,7 +91,7 @@ sequenceDiagram
     G->>IA: production déclarée vs production prévue ?
     IA-->>G: mesure suspecte (bloquée) ou normale
     G->>B: bloc « alerte fraude » si suspecte
-    G->>G: surplus = prod - conso ; besoin = conso - prod
+    G->>G: surplus = prod - conso, besoin = conso - prod
     G->>G: répartition au prorata des besoins sur les surplus
     loop pour chaque échange
         G->>C: buyEnergy(vendeur, Wh, prix)
@@ -328,7 +328,8 @@ intégrée, qui reprend la même logique mais **pas les mêmes valeurs exactes**
 
 **Option B : Python (3.10+).**
 ```bash
-git clone <URL-du-dépôt> && cd smart-grid-p2p
+git clone https://github.com/wardenitasnim-commits/smart-grid-p2p.git
+cd smart-grid-p2p
 python -m venv .venv
 .venv\Scripts\Activate.ps1          # Windows PowerShell  (Linux/Mac : source .venv/bin/activate)
 pip install -r requirements.txt
@@ -344,7 +345,7 @@ Sous Windows avec *Smart App Control*, certaines bibliothèques (pandas) peuvent
 ```bash
 python scripts/demo_console.py --fraud              # Delta triche, l'IA détecte
 python scripts/demo_console.py --fraud --no-ai      # la fraude passe inaperçue
-python scripts/demo_console.py --quota-kwh 3        # quotas du contrat limitants
+python scripts/demo_console.py --quota-kwh 3        # quota de vente limité à 3 kWh par foyer
 python scripts/demo_console.py --manual             # un pas à chaque Entrée
 python scripts/demo_console.py --fraud --tamper     # + falsification de la blockchain
 python scripts/demo_console.py --web3               # vrai contrat Solidity (si web3 installé)

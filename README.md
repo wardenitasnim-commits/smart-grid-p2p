@@ -8,9 +8,13 @@
 
 **Auteurs :** Tasnim Wardeni et Nada Mahjoub (binôme), filière MPIASER, 2026
 
-**Lancement rapide :** `python scripts/serve_dashboard.py`, puis http://localhost:8000 et le bouton **Journée complète**. Les données affichées sont calculées par le code Python du projet.
+**Lancement rapide (version complète avec blockchain) :** 3 terminaux : `npx hardhat node` (réseau), `python scripts/serve_dashboard.py` (dashboard), puis http://localhost:8000. Détails en [section 10](#10-installation-et-lancement). Sans Node.js, le dashboard fonctionne quand même en mode local.
 
 ![Dashboard](docs/images/dashboard_fraude_ia.png)
+
+| Réseau Hardhat + explorateur | MetaMask : achat signé | Remix : même contrat |
+|---|---|---|
+| ![](docs/images/chain_explorer_blocs.png) | ![](docs/images/chain_metamask_achat.png) | ![](docs/images/remix_contrat_charge.png) |
 
 ---
 
@@ -19,17 +23,18 @@
 1. [Le projet en bref](#1-le-projet-en-bref)
 2. [Correspondance avec le cahier des charges](#2-correspondance-avec-le-cahier-des-charges)
 3. [Fonctionnement de A à Z](#3-fonctionnement-de-a-à-z)
-4. [Architecture du code](#4-architecture-du-code)
+4. [Architecture](#4-architecture)
 5. [Le smart contract](#5-le-smart-contract-contractsenergyp2psol)
-6. [La blockchain](#6-la-blockchain-locale)
-7. [L'intelligence artificielle](#7-lintelligence-artificielle)
-8. [Interfaces](#8-interfaces)
-9. [Installation et lancement](#9-installation-et-lancement)
-10. [Tests](#10-tests)
-11. [Résultats](#11-résultats)
-12. [Limites et perspectives](#12-limites-et-perspectives)
-13. [Glossaire](#13-glossaire)
-14. [Auteurs et outils](#14-auteurs-et-outils)
+6. [Réseau blockchain : Hardhat, MetaMask, Remix, explorateur](#6-réseau-blockchain--hardhat-metamask-remix-et-explorateur)
+7. [Historique local SHA-256](#7-historique-local-sha-256-version-pédagogique)
+8. [L'intelligence artificielle](#8-lintelligence-artificielle)
+9. [Interfaces](#9-interfaces)
+10. [Installation et lancement](#10-installation-et-lancement)
+11. [Tests](#11-tests)
+12. [Résultats](#12-résultats)
+13. [Limites et perspectives (dont Sepolia)](#13-limites-et-perspectives)
+14. [Glossaire](#14-glossaire)
+15. [Auteurs et outils](#15-auteurs-et-outils)
 
 ---
 
@@ -43,7 +48,7 @@
 1. mesure toutes les 30 minutes la production et la consommation de chaque foyer ;
 2. repère qui a un **surplus** et qui a un **besoin** ;
 3. fait exécuter l'échange par un **smart contract** (vérifie solde, quota, transfère les jetons) ;
-4. inscrit chaque échange dans une **blockchain** (chaînage SHA-256) ;
+4. inscrit chaque échange dans une **vraie blockchain Ethereum locale** (réseau Hardhat, transactions visibles dans un explorateur, signables avec MetaMask, pilotables depuis Remix) ;
 5. fait contrôler les mesures par une **IA** : si un compteur déclare bien plus que ce que la météo permet, la mesure est bloquée.
 
 | Foyer | Panneaux | Particularité |
@@ -55,7 +60,9 @@
 
 Paramètres : de 6h à 20h par pas de 30 min, prix 15 jetons/kWh, 1000 jetons par foyer au départ.
 
-> ⚠️ Tout est **simulé** : pas de vrais compteurs, pas de réseau Ethereum public. Voir [Limites](#12-limites-et-perspectives).
+**L'historique est dans la blockchain, pas dans une base de données** : chaque échange et chaque alerte de fraude sont des transactions du smart contract.
+
+> ⚠️ Les compteurs et la météo sont **simulés**, et le réseau est un nœud Ethereum **local** (Hardhat), pas un réseau public. Voir [Limites](#13-limites-et-perspectives).
 
 ---
 
@@ -67,10 +74,13 @@ Paramètres : de 6h à 20h par pas de 30 min, prix 15 jetons/kWh, 1000 jetons pa
 | Tableau de bord temps réel | `web/dashboard.html` (HTML/JS) alimenté par `scripts/serve_dashboard.py` (Python) ; `app.py` (Streamlit) en option | lancer le serveur, **Lecture automatique** |
 | Smart contract : échange si surplus + besoin | `contracts/EnergyP2P.sol` (`declareSurplus`, `buyEnergy`) | Remix, ou `smartgrid/ledger.py` |
 | Soldes, quotas, transferts de jetons | `EnergyP2P.sol` (`dailyQuotaWh`, `soldTodayWh`, tokens) | test `test_quota_journalier_respecte` |
-| Historique immuable des transactions | `Blockchain` dans `smartgrid/simulation.py` (hash SHA-256) | bouton **Falsifier un ancien échange** |
+| Historique immuable des transactions | **blockchain Ethereum locale (Hardhat)** : `trades[]`, `alerts[]` et blocs ; version pédagogique SHA-256 dans `simulation.py` | explorateur du dashboard, Remix `trades(i)` |
+| Wallet / MetaMask | section « MetaMask » du dashboard (connexion, signature des achats) | [§6.5](#65-acheter-avec-metamask-depuis-le-dashboard) |
+| Remix IDE relié au réseau | *Browser Extension → MetaMask* + *At Address* | [§6.7](#67-remix-pilote-le-même-contrat) |
+| Réseau P2P + explorateur de blocs | Hardhat (chainId 31337) + section « Explorateur » | [§6.4](#64-le-dashboard-communique-avec-le-réseau) |
 | Back-end Python | package `smartgrid/` | `python tests/test_smartgrid.py` |
 | Solidity | `contracts/EnergyP2P.sol` (compilable dans Remix) | voir section 5 |
-| Interface web simple (HTML/JS ou Streamlit) | `web/dashboard.html` + serveur Python `scripts/serve_dashboard.py` (et `app.py`) | section 8 |
+| Interface web simple (HTML/JS ou Streamlit) | `web/dashboard.html` + serveur Python `scripts/serve_dashboard.py` (et `app.py`) | section 9 |
 | *Bonus* : IA (prévision, détection de fraude) | `smartgrid/ai_forecast.py` | `python scripts/demo_console.py --fraud` |
 
 ---
@@ -107,13 +117,19 @@ sequenceDiagram
 3. **Consommation** : profil horaire par foyer (pic du matin vers 8h, pic du soir vers 20h, recharge du véhicule électrique de Beta de 12h à 16h).
 4. **Contrôle IA** : la production déclarée est comparée à la prévision. Si elle la dépasse de plus que le seuil, elle est ramenée à la prévision et une alerte est écrite dans la blockchain.
 5. **Appariement** : les besoins des acheteurs sont servis **au prorata** à partir des surplus des vendeurs.
-6. **Contrat** : pour chaque paire, `buyEnergy` vérifie (dans cet ordre) vendeur inscrit, pas d'auto-achat, quantité > 0, énergie disponible, **quota journalier**, jetons suffisants. Sinon l'échange est **refusé**.
-7. **Blockchain** : chaque échange accepté devient un bloc dont le hash dépend du bloc précédent.
+6. **Contrat (sur la blockchain Hardhat)** : chaque appel est une transaction ; pour chaque paire, `buyEnergy` vérifie (dans cet ordre) vendeur inscrit, pas d'auto-achat, quantité > 0, énergie disponible, **quota journalier**, jetons suffisants. Sinon l'échange est **refusé**.
+7. **Blockchain** : la transaction est minée dans un bloc Ethereum (qui référence le hash du bloc précédent). Un refus est miné aussi, marqué « annulée ». En parallèle, une copie pédagogique SHA-256 est tenue localement (§7).
 8. **Affichage** : le dashboard montre soldes, courbes, échanges, alertes, validité de la chaîne.
 
 ---
 
-## 4. Architecture du code
+## 4. Architecture
+
+### 4.1 Vue d'ensemble : du navigateur à la blockchain
+
+Voir le schéma détaillé en [§6.1](#61-architecture). Le code Python parle au réseau par JSON-RPC (`smartgrid/chain.py`).
+
+### 4.2 Modules Python
 
 ```mermaid
 flowchart LR
@@ -123,6 +139,7 @@ flowchart LR
     subgraph Cœur
       SIM[simulation.py<br/>Household, Blockchain, SmartGrid]
       L[ledger.py<br/>PythonLedger / Web3Ledger]
+      CH[chain.py<br/>ChainLedger : JSON-RPC]
       AI[ai_forecast.py<br/>SolarForecaster]
     end
     SC[(contracts/EnergyP2P.sol)]
@@ -138,6 +155,9 @@ flowchart LR
     AI --> SIM
     L --> SIM
     SC -. compilé par .-> L
+    CH --> L
+    CH <--> HH[(Nœud Hardhat)]
+    SC -. déployé sur .-> HH
     SIM --> API
     API --> D
     SIM --> ST
@@ -148,10 +168,13 @@ flowchart LR
 ```
 smart-grid-p2p/
 ├── contracts/EnergyP2P.sol        # smart contract Solidity
+├── hardhat.config.js, package.json # réseau Hardhat (Node.js)
+├── blockchain/                    # artefacts compilés (ABI, bytecode) + notes
 ├── smartgrid/                     # package Python (le cœur)
 │   ├── solar.py                   #   météo + modèle physique de production
 │   ├── ai_forecast.py             #   IA : prévision + seuil de fraude
-│   ├── ledger.py                  #   pont vers le contrat (Python ou web3)
+│   ├── ledger.py                  #   pont vers le contrat (Python, web3 ou chaîne)
+│   ├── chain.py                   #   client JSON-RPC, Keccak, ABI, explorateur (stdlib)
 │   ├── simulation.py              #   foyers, blockchain, appariement
 │   ├── webapi.py                  #   API JSON qui publie la simulation Python
 │   └── experiments.py             #   4 scénarios comparés
@@ -159,9 +182,11 @@ smart-grid-p2p/
 ├── app.py                         # interface Streamlit
 ├── scripts/
 │   ├── demo_console.py            #   démo temps réel en terminal
+│   ├── chain_demo.py              #   démo console sur le réseau Hardhat
 │   ├── serve_dashboard.py         #   serveur web local (bibliothèque standard)
 │   └── generate_report.py         #   figures + docs/resultats.html
-├── tests/test_smartgrid.py        # 12 tests automatiques
+├── tests/test_smartgrid.py        # 17 tests automatiques
+├── tests/mock_node.py             # faux nœud JSON-RPC pour les tests
 ├── notebooks/                     # version Colab pas à pas
 ├── docs/                          # ARCHITECTURE, DEMO, images, résultats
 └── .github/workflows/tests.yml    # tests automatiques à chaque push
@@ -172,6 +197,7 @@ smart-grid-p2p/
 | `solar.py` | Génère météo et production | `Weather`, `pv_output_per_kwp` |
 | `ai_forecast.py` | Entraîne et utilise l'IA | `SolarForecaster`, `HourlyRegression` |
 | `ledger.py` | Exécute les règles du contrat | `PythonLedger`, `Web3Ledger`, `make_ledger` |
+| `chain.py` | Envoie les transactions au nœud, lit blocs et événements | `ChainLedger`, `Rpc`, `keccak256`, `encode_call` |
 | `simulation.py` | Orchestre la simulation | `Household`, `Blockchain`, `SmartGrid` |
 | `webapi.py` | Publie la simulation Python en JSON pour le dashboard | `Session` |
 | `experiments.py` | Compare avec/sans fraude, avec/sans IA | `run_scenarios` |
@@ -182,7 +208,7 @@ Détails et choix de conception : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## 5. Le smart contract (`contracts/EnergyP2P.sol`)
 
-Solidity `^0.8.20`. Il stocke pour chaque foyer : nom, jetons, énergie disponible, quota journalier, énergie déjà vendue.
+Solidity `^0.8.20` (compilé en 0.8.24 par Hardhat). Il stocke pour chaque foyer : nom, jetons, énergie disponible, quota journalier, énergie déjà vendue.
 
 | Fonction | Rôle |
 |---|---|
@@ -192,19 +218,23 @@ Solidity `^0.8.20`. Il stocke pour chaque foyer : nom, jetons, énergie disponib
 | `buyEnergy(seller, energyWh, pricePerKwh)` | l'acheteur achète : contrôles puis transfert de jetons |
 | `resetDay()` | remet les compteurs de quota à zéro |
 | `remainingQuotaWh(seller)` | quota restant |
+| `reportFraud(account, reportedWh, validatedWh)` | enregistre une alerte de fraude dans `alerts[]` (événement `FraudDetected`) |
+| `tokenBalanceOf(account)` / `energyBalanceOf(account)` | soldes de jetons et d'énergie |
+| `getAlertCount()` / `getTradeCount()` | tailles de l'historique |
 
-Chaque échange émet un événement et est ajouté au tableau `trades[]` (historique on-chain).
+Chaque échange émet un événement et est ajouté au tableau `trades[]`, chaque fraude à `alerts[]` : **l'historique est on-chain**.
 Le prix total est `Wh × prix / 1000` ; Solidity n'a pas de décimales, d'où le choix d'unités entières (Wh).
 
-**Deux implémentations des mêmes règles, dans `ledger.py` :**
+**Trois implémentations des mêmes règles, dans `ledger.py` et `chain.py` :**
 
-- `PythonLedger` : règles réimplémentées en Python, testées automatiquement (par défaut) ;
+- `ChainLedger` : **le vrai contrat** exécuté sur le réseau Hardhat (utilisé si un nœud répond) ;
+- `PythonLedger` : règles réimplémentées en Python, repli automatique sans nœud ;
 - `Web3Ledger` : compile et exécute le **vrai** `.sol` sur une blockchain locale (`eth-tester`), si `web3` est installé.
 
 > Le contrat a été compilé, déployé et testé dans **Remix IDE** (VM Prague, compilateur 0.8.39) : inscription, achat, refus pour quota dépassé (`Quota journalier depasse`), voir ci-dessous.
-> Le chemin `Web3Ledger` n'a pas été exécuté dans l'environnement de développement (voir [Limites](#12-limites-et-perspectives)).
+> Le chemin `Web3Ledger` n'a pas été exécuté dans l'environnement de développement (voir [Limites](#13-limites-et-perspectives)).
 
-**Tests réalisés dans Remix** (https://remix.ethereum.org, environnement *Remix VM* Prague, compilateur 0.8.39).
+**Premiers tests dans Remix (environnement Remix VM, avant le réseau Hardhat)** (https://remix.ethereum.org, environnement *Remix VM* Prague, compilateur 0.8.39).
 Le compte 1 déploie le contrat (propriétaire) et inscrit deux foyers avec `registerHousehold` : Alpha (vendeur, compte 2) et Beta (acheteur, compte 3).
 Alpha déclare un surplus de 20 000 Wh avec `declareSurplus`, et son quota journalier est de 10 000 Wh.
 
@@ -236,7 +266,153 @@ Historique des transactions (succès en vert, refus en rouge) :
 
 ---
 
-## 6. La blockchain locale
+## 6. Réseau blockchain : Hardhat, MetaMask, Remix et explorateur
+
+C'est la partie qui répond à l'architecture demandée : **smart contract + Remix ↔ wallet (MetaMask) ↔ réseau P2P ↔ explorateur de blocs**.
+**L'historique des échanges n'est pas stocké dans une base de données : il est écrit dans une blockchain Ethereum** (nœud Hardhat local).
+Le serveur Python ne garde aucune table d'échanges ; il lit la chaîne.
+
+### 6.1 Architecture
+
+```mermaid
+flowchart TB
+    subgraph Outils["Outils de l'utilisateur"]
+      RX["Remix IDE<br/>(écrire, compiler, appeler le contrat)"]
+      MM["MetaMask<br/>(wallet : clés, signature)"]
+      DB["Dashboard web<br/>(simulation + explorateur + bouton MetaMask)"]
+    end
+    subgraph Net["Réseau Ethereum local : Hardhat, chainId 31337, http://127.0.0.1:8545"]
+      N["Nœud Hardhat<br/>20 comptes, 10 000 ETH de test"]
+      SC[("Smart contract EnergyP2P<br/>soldes, quotas, trades[], alerts[]")]
+      BL["Blocs et transactions<br/>= historique infalsifiable"]
+      N --- SC
+      N --- BL
+    end
+    PY["Serveur Python<br/>smartgrid/chain.py (JSON-RPC)"]
+    RX <-->|"Injected Provider - MetaMask"| MM
+    MM <-->|"signe et envoie les transactions"| N
+    DB <-->|"window.ethereum"| MM
+    DB <-->|"API JSON"| PY
+    PY <-->|"JSON-RPC : eth_sendTransaction, eth_call, eth_getBlockByNumber"| N
+```
+
+*(Version image du schéma : [`docs/images/architecture_reseau.png`](docs/images/architecture_reseau.png).)*
+
+Correspondance avec le schéma demandé :
+
+| Élément du schéma | Dans le projet |
+|---|---|
+| Smart contract | `contracts/EnergyP2P.sol` (Solidity 0.8.24), compilé par Hardhat |
+| Remix IDE | Remix se connecte via MetaMask au même réseau et pilote **le même contrat** (*At Address*) |
+| Wallet / MetaMask | extension MetaMask, réseau « Hardhat Localhost », comptes de test importés |
+| Réseau P2P (Sepolia / **Hardhat** / Ganache) | **Hardhat** (nœud local d'essai) ; Sepolia possible, voir [§13](#13-limites-et-perspectives) |
+| Explorateur de blockchain | section « Explorateur » du dashboard (blocs, transactions, recherche, vérification des hash) |
+| Historique stocké en blockchain | tableaux `trades[]` et `alerts[]` du contrat + blocs du nœud ; aucune base de données |
+
+### 6.2 Ce qui est écrit dans la blockchain
+
+Chaque action du simulateur est une **vraie transaction signée** dans un bloc, pas un simple calcul Python :
+
+| Événement de la simulation | Transaction sur la chaîne |
+|---|---|
+| Inscription d'un foyer | `registerHousehold` |
+| Surplus solaire déclaré | `declareSurplus` |
+| Échange entre deux foyers | `buyEnergy` → ajoute une entrée dans `trades[]` + événement |
+| Mesure frauduleuse détectée par l'IA | `reportFraud` → ajoute une entrée dans `alerts[]` + événement `FraudDetected` |
+| Nouvelle journée | `resetDay` |
+| Échange refusé (quota, surplus, solde…) | transaction **annulée** (revert) : elle reste visible dans l'explorateur avec son gas |
+
+Le gas est fixé explicitement par `chain.py`, ce qui fait que même un refus est **miné** et donc visible.
+
+### 6.3 Comment Python parle à la blockchain (`smartgrid/chain.py`)
+
+Aucune bibliothèque externe : uniquement la bibliothèque standard de Python.
+
+- **JSON-RPC** (`urllib`) vers `http://127.0.0.1:8545` : `eth_sendTransaction`, `eth_call`, `eth_getBlockByNumber`, `eth_getTransactionReceipt`…
+- **Keccak-256** réimplémenté en Python pour calculer les sélecteurs de fonctions (vérifié sur des vecteurs de test connus) ;
+- **Encodage ABI** manuel des arguments et décodage des réponses ; adresses au format **EIP-55** ;
+- les **raisons de refus** du contrat (`Quota journalier depasse`, `Surplus insuffisant`…) sont relues dans la réponse du nœud ;
+- si aucun nœud ne répond, `make_ledger()` **retombe automatiquement** sur le `PythonLedger` : le projet reste utilisable sans Node.
+
+Le contrat est déployé **depuis Python** à chaque remise à zéro du dashboard (ABI et bytecode lus dans `blockchain/artifacts/`).
+Le dashboard indique alors « blockchain : réseau Hardhat » ; sans nœud, il indique le mode local.
+
+Comptes utilisés (clés de test publiques de Hardhat, **sans aucune valeur réelle**) :
+
+| Compte | Rôle | Adresse |
+|---|---|---|
+| #0 | propriétaire du contrat | `0xf39F…2266` |
+| #1 | Maison Alpha | `0x70997970C51812dc3A010C7d01b50e0d17dc79C8` |
+| #2 | Maison Beta | `0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC` |
+| #3 / #4 | Appartement Gamma / Maison Delta | comptes Hardhat suivants |
+
+### 6.4 Le dashboard communique avec le réseau
+
+Barre de réseau (Remix ⇄ MetaMask ⇄ Hardhat ⇄ Python), avec adresse du contrat, numéro de bloc et chaîne :
+
+![Barre réseau du dashboard](docs/images/chain_dashboard_reseau.png)
+
+**Explorateur de blocs.** Blocs récents, transactions (de, fonction appelée, statut), échanges et alertes lus **dans le contrat**, champ de recherche (hash, numéro de bloc, adresse) et bandeau de vérification : le dashboard contrôle que chaque bloc référence bien le hash du précédent (`parentHash`).
+
+![Explorateur : blocs](docs/images/chain_explorer_blocs.png)
+
+![Les échanges lus sur la chaîne](docs/images/chain_echanges_on_chain.png)
+
+### 6.5 Acheter avec MetaMask depuis le dashboard
+
+Le bouton « Connecter MetaMask » ajoute/active le réseau Hardhat Localhost (chainId 31337). Pour un achat, le serveur encode l'appel (`/api/calldata`), **MetaMask demande la confirmation et signe**, puis la transaction est minée et apparaît dans l'explorateur.
+
+![Achat confirmé avec MetaMask](docs/images/chain_metamask_achat.png)
+
+![Transaction dans l'explorateur (bloc 459)](docs/images/chain_explorer_achat_ok.png)
+
+### 6.6 Les refus du contrat sont visibles partout
+
+Un achat qui viole une règle du contrat **n'est pas exécuté** : MetaMask affiche l'erreur, le terminal Hardhat affiche le *revert*, et l'explorateur montre la transaction « ✗ annulée » (blocs 460 à 462).
+
+| MetaMask : quota dépassé | MetaMask : surplus insuffisant |
+|---|---|
+| ![](docs/images/chain_refus_quota_metamask.png) | ![](docs/images/chain_refus_surplus_metamask.png) |
+
+![Terminal Hardhat : revert](docs/images/chain_refus_quota_terminal_hardhat.png)
+
+![Trois transactions annulées dans l'explorateur](docs/images/chain_explorer_3_refus.png)
+
+L'ordre des contrôles se lit dans le gas consommé : 29 628 pour un refus « surplus » (vérifié tôt) contre 34 210 pour un refus « quota » (vérifié plus loin).
+
+### 6.7 Remix pilote le même contrat
+
+Remix (https://remix.ethereum.org) : *Deploy & run* → Environment **Browser Extension → MetaMask** (réseau Hardhat Localhost), puis **+ Add Contract / At Address** avec l'adresse affichée par le dashboard. Remix lit et écrit alors **le contrat déjà déployé par Python** ; Remix affiche « GoChain Testnet » et la devise « GO » pour le chainId 31337, c'est cosmétique.
+
+| Remix connecté à Hardhat | Contrat chargé *At Address* |
+|---|---|
+| ![](docs/images/remix_hardhat_connecte.png) | ![](docs/images/remix_contrat_charge.png) |
+
+| `trades(62)` : l'échange lu dans la chaîne | `tokenBalanceOf` de Beta : 856720 |
+|---|---|
+| ![](docs/images/remix_trades_62.png) | ![](docs/images/remix_solde_beta.png) |
+
+Achat `buyEnergy` lancé **depuis Remix**, confirmé dans MetaMask, puis visible dans l'explorateur du dashboard (bloc 463) :
+
+| Confirmation MetaMask depuis Remix | `getTradeCount` passe à 64 | Bloc 463 dans l'explorateur |
+|---|---|---|
+| ![](docs/images/remix_achat_metamask.png) | ![](docs/images/remix_get_trade_count.png) | ![](docs/images/chain_explorer_apres_remix.png) |
+
+### 6.8 Test réel, résumé
+
+| Étape | Résultat observé |
+|---|---|
+| Journée simulée avec fraude (Delta ×2, 11h-14h) | 62 échanges et 7 alertes inscrits sur la chaîne |
+| Achat de Beta via MetaMask | bloc 459, échange n° 62, 15 jetons, solde Beta 856,72 |
+| Trois achats invalides | blocs 460 à 462 annulés, raisons lues dans MetaMask et dans Hardhat |
+| Remix : `getTradeCount` | 63, puis `trades(62)` et `tokenBalanceOf` cohérents avec le dashboard |
+| Remix : `buyEnergy` de 500 Wh | bloc 463, `getTradeCount` = 64, visible dans l'explorateur |
+
+---
+
+## 7. Historique local SHA-256 (version pédagogique)
+
+> Cette section décrit la chaîne **pédagogique** locale, conservée pour montrer le principe de falsification. La vraie blockchain du projet est celle de la [section 6](#6-réseau-blockchain--hardhat-metamask-remix-et-explorateur).
 
 Classe `Blockchain` (`simulation.py`). Chaque bloc contient : index, horodatage, données, **hash du bloc précédent**, hash propre (SHA-256).
 
@@ -248,11 +424,11 @@ hash0               prev=hash0   prev=hash1
 `is_valid()` recalcule tous les hash : modifier un ancien bloc change son hash, donc casse le lien avec le suivant.
 **Démo :** bouton « Falsifier un ancien échange » ou `python scripts/demo_console.py --tamper` → « NON ❌ la falsification est détectée ».
 
-Ce n'est pas un réseau décentralisé : c'est une chaîne de hash locale qui illustre le principe d'immuabilité.
+Ce n'est pas un réseau : c'est une chaîne de hash locale qui illustre le principe d'immuabilité. Sur la chaîne Hardhat, c'est le nœud qui garantit l'historique (chaque bloc référence le `parentHash` du précédent, et le dashboard le vérifie).
 
 ---
 
-## 7. L'intelligence artificielle
+## 8. L'intelligence artificielle
 
 ### Prévision de la production
 - **Données** : 300 jours simulés × 29 mesures (**synthétiques**, générées par `solar.py`).
@@ -278,7 +454,7 @@ Si production déclarée > prévue + seuil → mesure suspecte, ramenée à la p
 
 ---
 
-## 8. Interfaces
+## 9. Interfaces
 
 | Interface | Lancement | Source des données |
 |---|---|---|
@@ -290,7 +466,7 @@ Si production déclarée > prévue + seuil → mesure suspecte, ramenée à la p
 
 **Comment le dashboard est relié au code.** `scripts/serve_dashboard.py` démarre un petit serveur web avec la seule bibliothèque
 standard de Python (donc rien à installer). Il garde en mémoire une `SmartGrid` et expose une API JSON
-(`smartgrid/webapi.py`) : `/api/reset`, `/api/step`, `/api/day`, `/api/tamper`, `/api/state`. Chaque clic du navigateur appelle le
+(`smartgrid/webapi.py`) : `/api/reset`, `/api/step`, `/api/day`, `/api/tamper`, `/api/state`, et pour la blockchain `/api/chain`, `/api/chain/lookup?q=`, `/api/calldata`. Chaque clic du navigateur appelle le
 code Python (visible dans le terminal : `SmartGrid.step() à 11h00 : 17 échanges, 1 alertes IA...`), et la page n'affiche que le JSON reçu.
 Le navigateur ne calcule donc rien dans ce mode. Un test (`test_api_web_reflete_la_simulation_python`) vérifie que les données
 publiées sont identiques à celles de `SmartGrid`.
@@ -322,38 +498,67 @@ intégrée, qui reprend la même logique mais **pas les mêmes valeurs exactes**
 
 ---
 
-## 9. Installation et lancement
+## 10. Installation et lancement
 
 **Option A : dashboard seul, zéro installation.** Ouvrir `web/dashboard.html` dans Chrome, Edge ou Firefox (mode autonome, simulation JavaScript).
 
-**Option B : Python (3.10+).**
+**Option B : Python seul (3.10+), sans blockchain réelle.**
 ```bash
 git clone https://github.com/wardenitasnim-commits/smart-grid-p2p.git
 cd smart-grid-p2p
 python -m venv .venv
 .venv\Scripts\Activate.ps1          # Windows PowerShell  (Linux/Mac : source .venv/bin/activate)
 pip install -r requirements.txt
-python tests/test_smartgrid.py      # 12 tests
+python tests/test_smartgrid.py      # 17 tests (le test du réseau réel est ignoré sans nœud)
 python scripts/demo_console.py      # démo temps réel (terminal)
-python scripts/serve_dashboard.py   # dashboard web alimenté par Python : http://localhost:8000
-# facultatif : streamlit run app.py
+python scripts/serve_dashboard.py   # dashboard : http://localhost:8000 (mode local, sans nœud)
 ```
 Seul `numpy` est indispensable : sans scikit-learn, l'IA bascule sur son repli.
-Sous Windows avec *Smart App Control*, certaines bibliothèques (pandas) peuvent être bloquées : utiliser l'option A, la console, ou Colab.
 
-**Options de la démo console :**
-```bash
-python scripts/demo_console.py --fraud              # Delta triche, l'IA détecte
-python scripts/demo_console.py --fraud --no-ai      # la fraude passe inaperçue
-python scripts/demo_console.py --quota-kwh 3        # quota de vente limité à 3 kWh par foyer
-python scripts/demo_console.py --manual             # un pas à chaque Entrée
-python scripts/demo_console.py --fraud --tamper     # + falsification de la blockchain
-python scripts/demo_console.py --web3               # vrai contrat Solidity (si web3 installé)
+**Option B+ : version complète avec la blockchain Hardhat (recommandée).** Prérequis : Node.js LTS (https://nodejs.org).
+
+*Une seule fois :*
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass     # Windows : autorise npm dans ce terminal
+npm install                                   # installe Hardhat (dossier node_modules)
+npx hardhat compile                           # compile le contrat -> blockchain/artifacts/
 ```
+
+*À chaque démonstration, 2 terminaux (dans le dossier du projet) :*
+```powershell
+# Terminal A : le réseau blockchain (laisser ouvert)
+npx hardhat node
+
+# Terminal B : le dashboard (venv activé)
+python scripts/serve_dashboard.py
+```
+Puis ouvrir http://localhost:8000 : la barre de réseau doit indiquer **Hardhat** et le dashboard déploie le contrat tout seul.
+Console seule : `python scripts/chain_demo.py --fraud`.
+
+**MetaMask** (extension depuis https://metamask.io ou le Chrome Web Store, éditeur Consensys) :
+1. créer un portefeuille de test ; dans le dashboard, **Connecter MetaMask** : le réseau *Hardhat Localhost* (RPC `http://127.0.0.1:8545`, chainId `31337`, devise ETH) est ajouté ;
+2. importer un compte : *Ajouter un compte → Clé privée* avec la clé publique de test du compte #2 (Maison Beta) affichée au démarrage de `npx hardhat node` ;
+3. acheter depuis la section « MetaMask » du dashboard, puis confirmer dans MetaMask.
+
+> ⚠️ Les clés de Hardhat sont **publiques** : à n'utiliser que sur ce réseau de test, **jamais** avec de vrais fonds.
+
+**Remix :** https://remix.ethereum.org → *Deploy & run* → Environment **Browser Extension → MetaMask** → *Deployed Contracts* → **+ Add Contract** → coller l'adresse du contrat (affichée dans le dashboard) → *At Address*.
+
+**Problèmes fréquents**
+
+| Symptôme | Solution |
+|---|---|
+| `npm : ... l'exécution de scripts est désactivée` | `Set-ExecutionPolicy -Scope Process Bypass` dans chaque nouveau terminal |
+| `npx hardhat` télécharge « Hardhat 3 » ou ne trouve pas de configuration | on n'est pas dans le dossier du projet (celui qui contient `hardhat.config.js`) |
+| `No module named numpy` | activer le venv, puis `pip install numpy` |
+| Dashboard en « mode local » | le nœud Hardhat n'est pas lancé : démarrer le terminal A puis cliquer sur Réinitialiser |
+| MetaMask : « nonce too high » / transactions bloquées après un redémarrage du nœud | MetaMask → Paramètres → Avancé → **Effacer les données de l'onglet activité** |
+| MetaMask : « request already pending » | répondre à la fenêtre MetaMask déjà ouverte, ne cliquer qu'une fois |
+| Achat MetaMask « annulé » | le compte doit être un foyer inscrit (importer la clé du compte #2) ; message de refus visible dans MetaMask et le terminal Hardhat |
 
 **Option C : Google Colab.** Ouvrir `notebooks/Presentation_Simulation.ipynb`, exécuter la première cellule (clone du dépôt).
 
-**Option D : vrai contrat via web3 (facultatif).**
+**Option D : vrai contrat via web3 (facultatif, non utilisé par la démo).**
 ```bash
 pip install web3 "eth-tester[py-evm]" py-solc-x     # internet requis (compilateur Solidity)
 python scripts/demo_console.py --web3
@@ -361,9 +566,9 @@ python scripts/demo_console.py --web3
 
 ---
 
-## 10. Tests
+## 11. Tests
 
-`python tests/test_smartgrid.py` (ou `python -m pytest tests`) : **12 tests**, également lancés par GitHub Actions.
+`python tests/test_smartgrid.py` (ou `python -m pytest tests`) : **17 tests**, également lancés par GitHub Actions.
 
 | Famille | Ce qui est vérifié |
 |---|---|
@@ -371,6 +576,7 @@ python scripts/demo_console.py --web3
 | Blockchain | chaîne valide, puis invalide si un bloc est modifié |
 | IA | bat les modèles de référence ; < 1 % de faux positifs ; fraude détectée et gain annulé ; repli sans scikit-learn |
 | API web | les données publiées au dashboard sont identiques à celles de `SmartGrid` |
+| Blockchain réelle | Keccak-256 et encodage ABI (vecteurs connus) ; `ChainLedger` identique à `PythonLedger` ; explorateur et alertes ; refus on-chain ; **test sur un vrai nœud Hardhat** (ignoré si aucun nœud ne tourne) |
 | Contrat | chaque échange passe par le contrat ; quota respecté ; échanges invalides refusés ; aucun échange gratuit par arrondi ; vrai contrat Solidity (si web3 installé) |
 
 Sortie d'une exécution (`docs/sorties/tests.txt`) :
@@ -389,12 +595,17 @@ OK  test_pas_d_echange_gratuit
 OK  test_api_web_reflete_la_simulation_python
     (ignoré : web3/solc indisponible : ModuleNotFoundError)
 OK  test_web3_optionnel
-Tous les tests passent ✅  (12 tests)
+OK  test_keccak_et_abi
+OK  test_ledger_blockchain_identique_au_python
+OK  test_explorateur_et_alertes_sur_la_chaine
+OK  test_contrat_refuse_sur_la_chaine
+OK  test_chain_hardhat_reel      (avec « npx hardhat node » lancé : exécuté sur le vrai réseau)
+Tous les tests passent ✅  (17 tests)
 ```
 
 ---
 
-## 11. Résultats
+## 12. Résultats
 
 Quatre scénarios sur la même journée (graine 42) : gain de Maison Delta (jetons).
 
@@ -428,21 +639,24 @@ Blockchain valide                : OUI ✅
 
 ---
 
-## 12. Limites et perspectives
+## 13. Limites et perspectives
 
 **Limites**
-- Données et compteurs **simulés** ; les performances de l'IA sont élevées par construction.
-- Blockchain **locale** (chaînage de hash), pas de consensus ni de réseau décentralisé ; le contrat est testé dans Remix et via une chaîne de test, pas sur un réseau public.
-- `Web3Ledger` (exécution automatisée du vrai `.sol`) n'a pas été lancé dans l'environnement de développement ; les mêmes règles sont couvertes par `PythonLedger` et vérifiées à la main dans Remix.
-- Prix fixe (15 jetons/kWh), pas de marché dynamique ni de pertes en ligne.
-- La fraude détectée est une surproduction déclarée ; une sous-déclaration ou des attaques plus subtiles ne sont pas traitées.
+- Compteurs, météo et données de l'IA **simulés** ; les performances de l'IA sont élevées par construction.
+- Le réseau est **un seul nœud Hardhat local** : il reproduit le fonctionnement d'Ethereum (blocs, transactions, gas, signatures MetaMask) mais **sans pairs ni consensus distribué**. Ce n'est pas un réseau public.
+- **Aucun déploiement sur un testnet public (Sepolia)** n'a été fait à ce jour (voir ci-dessous).
+- Les transactions du simulateur sont envoyées depuis les comptes déverrouillés de Hardhat ; seuls les achats faits via MetaMask sont signés par un portefeuille.
+- Chaque réinitialisation du dashboard déploie une **nouvelle instance** du contrat sur le même nœud (l'historique des anciennes reste dans la chaîne).
+- `chain.py` est un client **écrit pour ce projet** (bibliothèque standard) ; `Web3Ledger` (web3.py) n'a jamais été exécuté.
+- Prix fixe (15 jetons/kWh), pas de marché dynamique ni de pertes en ligne ; seule la sur-déclaration est détectée.
 
-**Perspectives** : vrais compteurs (MQTT/Linky), réseau de test Ethereum (Sepolia), prix dynamique selon l'offre et la demande,
-oracles pour les mesures, modèles météo réels, stockage (batteries), authentification des compteurs par signature.
+**Sepolia : possible, non nécessaire pour la démo.** Le même contrat peut être déployé sur le testnet public Sepolia sans changer le code Solidity : MetaMask sur le réseau Sepolia, ETH de test gratuits (faucet), *Deploy* depuis Remix avec l'environnement MetaMask, puis consultation de l'adresse sur https://sepolia.etherscan.io. Nous avons choisi Hardhat comme réseau principal pour sa rapidité et sa fiabilité en démonstration.
+
+**Perspectives** : déploiement Sepolia, vrais compteurs (MQTT/Linky), plusieurs nœuds, prix dynamique, oracles pour les mesures, modèles météo réels, stockage (batteries), signature des mesures par les compteurs.
 
 ---
 
-## 13. Glossaire
+## 14. Glossaire
 
 | Terme | Sens |
 |---|---|
@@ -454,12 +668,23 @@ oracles pour les mesures, modèles météo réels, stockage (batteries), authent
 | Random Forest | ensemble d'arbres de décision dont on moyenne les prédictions |
 | R² / MAE / RMSE | mesures de qualité d'une prévision |
 | Faux positif | alerte déclenchée à tort sur un foyer qui ne triche pas |
-| Remix | éditeur en ligne pour écrire et tester du Solidity |
+| Remix | éditeur en ligne pour écrire, déployer et appeler du Solidity |
+| Blockchain Ethereum | registre de blocs liés par leur hash, répliqué sur un réseau |
+| Hardhat | outil de développement qui compile le Solidity et fournit un nœud Ethereum local (20 comptes de test) |
+| Wallet / MetaMask | portefeuille qui garde les clés privées et **signe** les transactions |
+| Transaction | ordre signé (ici : appeler une fonction du contrat), minée dans un bloc |
+| Gas | coût de calcul d'une transaction ; une transaction annulée consomme du gas |
+| Revert | annulation d'une transaction par le contrat (ex. quota dépassé) |
+| ABI | description des fonctions du contrat, nécessaire pour encoder les appels |
+| JSON-RPC | protocole HTTP/JSON pour parler à un nœud Ethereum (`eth_sendTransaction`…) |
+| Explorateur de blocs | page qui affiche blocs, transactions et adresses (ici dans le dashboard) |
+| Testnet (Sepolia) | réseau public d'essai avec des ETH sans valeur |
+| chainId | identifiant du réseau (31337 pour Hardhat) |
 
 ---
 
-## 14. Auteurs et outils
+## 15. Auteurs et outils
 
 Projet pédagogique réalisé dans le cadre du mini-projet IASER, filière MPIASER, par Tasnim Wardeni et Nada Mahjoub.
 
-Outils utilisés : Python, numpy, scikit-learn, Solidity/Remix, HTML/JavaScript, Streamlit, GitHub Actions et un assistant d'IA pour l'aide au développement.
+Outils utilisés : Python, numpy, scikit-learn, Solidity, Hardhat (Node.js), MetaMask, Remix, HTML/JavaScript, Streamlit, GitHub Actions et un assistant d'IA pour l'aide au développement.

@@ -67,7 +67,7 @@ class Session:
         g, L, fc = self.grid, self.grid.ledger, self.forecaster
         bad = g.chain.first_invalid()
         return {
-            "source": "python", "ledger": self.ledger_msg, "hour": g.hour, "done": self.done,
+            "source": "python", "ledger": self.ledger_msg, "chainMode": hasattr(L, "explorer"), "hour": g.hour, "done": self.done,
             "households": [{
                 "name": h.name, "kwp": h.panel_kwp, "ev": h.has_ev,
                 "sold": h.energy_sold_kwh, "bought": h.energy_bought_kwh,
@@ -77,7 +77,7 @@ class Session:
             "readings": self.readings,
             "trades": [{"id": i, "hour": t["hour"], "seller": t["seller"], "buyer": t["buyer"],
                         "energy_wh": round(t["energy_kwh"] * 1000), "total": round(t["price_tokens"] * TOKEN_SCALE),
-                        "block": t["block_index"]} for i, t in enumerate(g.trades)],
+                        "block": t["block_index"], "tx": t.get("tx")} for i, t in enumerate(g.trades)],
             "anomalies": g.anomalies, "rejected": g.rejected,
             "blocks": g.chain.chain, "valid": bad == -1, "bad": bad,
             "forecaster": {
@@ -98,6 +98,34 @@ class Session:
                 self.day()
             elif path == "/api/tamper":
                 self.tamper()
+            elif path == "/api/chain":
+                return json.dumps(self.chain_state()).encode()
+            elif path == "/api/chain/lookup":
+                L = self.grid.ledger
+                res = L.lookup(query.get("q", [""])[0]) if hasattr(L, "lookup") else {"type": "erreur", "data": "Pas de blockchain connectée"}
+                return json.dumps(res).encode()
+            elif path == "/api/calldata":
+                return json.dumps(self.calldata(query)).encode()
             elif path != "/api/state":
                 return None
             return json.dumps(self.state()).encode()
+
+    # ---------- blockchain (explorateur et MetaMask) ----------
+    def chain_state(self):
+        L = self.grid.ledger
+        if not hasattr(L, "explorer"):
+            return {"enabled": False, "message": "Aucune blockchain connectée : lancez « npx hardhat node » puis relancez le serveur."}
+        try:
+            return L.explorer()
+        except Exception as e:                      # réseau arrêté en cours de route...
+            return {"enabled": False, "message": f"Blockchain injoignable : {e}"}
+
+    def calldata(self, query):
+        L = self.grid.ledger
+        if not hasattr(L, "calldata"):
+            return {"error": "Pas de blockchain connectée"}
+        try:
+            return L.calldata(query.get("fn", [""])[0], seller=query.get("seller", [""])[0],
+                              wh=query.get("wh", ["0"])[0], price=query.get("price", ["15000"])[0])
+        except Exception as e:
+            return {"error": str(e)}

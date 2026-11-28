@@ -182,6 +182,9 @@ class SmartGrid:
                     "type": "anomaly", "hour": self.hour, "household": h.name,
                     "reported_kw": round(reported, 3), "expected_kw": round(validated, 3),
                 }
+                if self.ledger is not None and hasattr(self.ledger, "report_fraud"):
+                    # l'alerte est inscrite dans la VRAIE blockchain (transaction reportFraud)
+                    event["tx"] = self.ledger.report_fraud(h.name, int(reported * 1000), int(validated * 1000))
                 self.chain.add_transaction(dict(event))
                 self.anomalies.append(event)
 

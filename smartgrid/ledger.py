@@ -29,6 +29,7 @@ class PythonLedger:
     def __init__(self):
         self.h = {}          # nom -> dict(energy, tokens, quota, sold)
         self.trades = []
+        self.alerts = []
 
     def register(self, name, tokens, quota_wh):
         if name in self.h:
@@ -76,6 +77,11 @@ class PythonLedger:
                  "price_per_kwh": price_per_kwh, "total": total, "tx": f"py-{len(self.trades)}"}
         self.trades.append(trade)
         return trade
+
+    def report_fraud(self, name, declared_w, expected_w):
+        self.alerts.append({"id": len(self.alerts), "account": name, "declared_w": int(declared_w),
+                            "expected_w": int(expected_w)})
+        return f"py-alert-{len(self.alerts) - 1}"
 
     def get_trades(self):
         return list(self.trades)
@@ -156,8 +162,20 @@ class Web3Ledger:
 
 
 # ----------------------------------------------------------------------------
-def make_ledger(prefer_web3=True, sol_path=None):
-    """Retourne (ledger, message). Essaie le vrai contrat, sinon bascule sur PythonLedger."""
+def make_ledger(prefer_web3=True, sol_path=None, chain_url=None):
+    """Retourne (ledger, message).
+
+    - chain_url : adresse du réseau blockchain (Hardhat). Si le réseau répond, le contrat y est déployé
+                  et chaque échange devient une vraie transaction (ChainLedger).
+    - sinon : essaie web3/eth-tester (si prefer_web3), puis bascule sur PythonLedger.
+    """
+    if chain_url:
+        try:
+            from .chain import ChainLedger
+            led = ChainLedger(chain_url)
+            return led, f"Smart contract déployé sur la blockchain Hardhat ({chain_url}, chainId {led.chain_id})"
+        except Exception as e:  # réseau absent, contrat non compilé...
+            return PythonLedger(), f"Blockchain indisponible ({e}) : règles du contrat reproduites en Python."
     if prefer_web3:
         try:
             path = sol_path or DEFAULT_SOL_PATH

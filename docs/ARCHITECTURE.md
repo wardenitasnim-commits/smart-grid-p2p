@@ -62,3 +62,17 @@ Interface commune : `register`, `declare_surplus`, `buy`, `tokens`, `get_trades`
 
 ## 5. Ce qui n'est PAS implémenté (volontairement)
 Consensus multi-nœuds, signatures cryptographiques des compteurs, prix dynamique, réseau public. Voir « Limites » du README.
+
+## 6. Couche blockchain (réseau Hardhat)
+
+```
+Remix ⇄ MetaMask ⇄ nœud Hardhat (chainId 31337) ⇄ smartgrid/chain.py ⇄ dashboard
+```
+
+- `contracts/EnergyP2P.sol` est compilé par Hardhat ; Python lit l'ABI et le bytecode dans `blockchain/artifacts/`.
+- `smartgrid/chain.py` (`ChainLedger`) déploie le contrat et envoie chaque opération (`registerHousehold`, `declareSurplus`, `buyEnergy`, `reportFraud`, `resetDay`) par JSON-RPC. Bibliothèque standard uniquement : Keccak-256, encodage ABI et EIP-55 sont codés dans le module.
+- **L'historique n'est pas dans une base de données** : `trades[]`, `alerts[]` et les blocs du nœud font foi. Le dashboard lit la chaîne (`/api/chain`, `/api/chain/lookup`) et vérifie le chaînage des `parentHash`.
+- Le gas est fixé explicitement pour que les refus soient minés (transaction « annulée ») et visibles dans l'explorateur.
+- MetaMask : le serveur fournit l'appel encodé (`/api/calldata`), MetaMask signe et envoie (`eth_sendTransaction`).
+- `make_ledger()` retombe sur `PythonLedger` si aucun nœud ne répond.
+- Limites : un seul nœud local, pas de testnet public à ce jour (Sepolia possible sans changer le contrat).

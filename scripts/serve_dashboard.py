@@ -31,6 +31,8 @@ def main():
     ap = argparse.ArgumentParser(description="Serveur du dashboard Smart Grid P2P")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--web3", action="store_true", help="vrai smart contract Solidity (si web3 installé)")
+    ap.add_argument("--chain", default="http://127.0.0.1:8545", help="adresse du réseau blockchain (Hardhat)")
+    ap.add_argument("--no-chain", action="store_true", help="ne pas utiliser la blockchain (règles du contrat en Python)")
     a = ap.parse_args()
 
     print("Entraînement de l'IA...", end=" ", flush=True)
@@ -39,6 +41,11 @@ def main():
     print(f"prêt en {time.time() - t:.1f} s ({forecaster.main_name})")
 
     def ledger_factory():
+        if not a.no_chain:
+            ledger, msg = make_ledger(chain_url=a.chain)
+            if hasattr(ledger, "explorer"):
+                return ledger, msg
+            print(f"[serveur] {msg}")
         ledger, msg = make_ledger(prefer_web3=a.web3)
         if not a.web3:
             msg = "Règles du smart contract (PythonLedger)"

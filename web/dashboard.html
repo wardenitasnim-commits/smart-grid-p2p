@@ -59,6 +59,18 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.82rem}
 .banner.warn{border-color:var(--warn);color:var(--warn)}
 details summary{cursor:pointer;font-weight:600}
 ol,ul{margin:6px 0 0;padding-left:22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.chip{background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:3px 12px;font-size:.84rem}
+.chip b{font-weight:600}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.84rem;margin:4px 0 8px}
+.flow span.node{border:1px solid var(--border);border-radius:8px;padding:3px 10px;background:var(--bg)}
+.flow span.node.on{border-color:var(--ok);color:var(--ok)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
+pre.out{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;max-height:260px;overflow:auto;font-size:.78rem;white-space:pre-wrap;word-break:break-all}
+.inl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.inl input,.inl select{font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
+.inl input.big{min-width:260px;flex:1}
+h3{font-size:.95rem;margin:14px 0 6px}
 @media (max-width:520px){ .opts input[type=range]{width:110px} canvas{height:210px} }
 </style>
 </head>
@@ -88,9 +100,16 @@ ol,ul{margin:6px 0 0;padding-left:22px}
   <div class="kpis">
     <div class="kpi"><small>Échanges exécutés par le contrat</small><b id="kTrades">0</b></div>
     <div class="kpi"><small>Blocs de la blockchain</small><b id="kBlocks">0</b></div>
+    <div class="kpi" id="kpiChain" style="display:none"><small>Blocs sur le réseau Hardhat</small><b id="kChain">0</b></div>
     <div class="kpi"><small>Intégrité de la chaîne</small><b id="kValid">—</b></div>
     <div class="kpi"><small>Alertes de fraude (IA)</small><b id="kAnom">0</b></div>
     <div class="kpi"><small>Refus du contrat</small><b id="kRej">0</b></div>
+  </div>
+
+  <div class="card" id="netBar" style="display:none">
+    <h2>⛓️ Réseau blockchain</h2>
+    <div class="flow" id="netFlow"></div>
+    <div class="chips" id="netChips"></div>
   </div>
 
   <div class="grid2">
@@ -118,13 +137,55 @@ ol,ul{margin:6px 0 0;padding-left:22px}
   </div>
 
   <div class="card">
-    <h2>6. Historique immuable (blockchain)</h2>
+    <h2>6. Historique local SHA-256 (version pédagogique, falsifiable)</h2>
     <div class="controls">
       <button class="danger" id="btnTamper">✏️ Falsifier un ancien échange</button>
       <span class="note">Modifie le premier échange (999 kWh) sans recalculer les hash : la chaîne doit devenir invalide.</span>
     </div>
     <div id="chainBanner"></div>
     <div class="tablewrap"><table id="tChain"></table></div>
+  </div>
+
+  <div class="card" id="expCard" style="display:none">
+    <h2>7. Blockchain Explorer : l'historique est lu directement sur la chaîne</h2>
+    <p class="note">Chaque échange, chaque déclaration de surplus et chaque alerte de fraude est une <b>transaction</b> envoyée au smart contract, minée dans un <b>bloc</b> du réseau Hardhat. Rien n'est stocké dans une base de données : ces tableaux sont lus sur le nœud blockchain.</p>
+    <div id="expInteg"></div>
+    <div class="inl">
+      <input class="big" id="lkq" placeholder="Rechercher : n° de bloc, hash de transaction (0x…) ou adresse (0x…)">
+      <button id="lkb">🔎 Rechercher</button>
+    </div>
+    <pre class="out" id="lkout" style="display:none"></pre>
+    <h3>Derniers blocs</h3>
+    <div class="tablewrap"><table id="tBlocks"></table></div>
+    <h3>Transactions des derniers blocs</h3>
+    <div class="tablewrap"><table id="tTx"></table></div>
+    <h3>Échanges d'énergie enregistrés par le contrat (<span id="tcount">0</span> au total)</h3>
+    <div class="tablewrap"><table id="tOnTrades"></table></div>
+    <h3>Alertes de fraude inscrites dans la blockchain (<span id="acount">0</span> au total)</h3>
+    <div class="tablewrap"><table id="tOnAlerts"></table></div>
+  </div>
+
+  <div class="card" id="mmCard" style="display:none">
+    <h2>8. Portefeuille MetaMask : signer une vraie transaction depuis le dashboard</h2>
+    <p class="note">Le portefeuille (wallet) détient la clé d'un foyer et signe ses transactions. Le dashboard prépare l'appel au contrat, MetaMask demande confirmation, puis la transaction est minée sur le réseau et apparaît dans l'explorateur ci-dessus.</p>
+    <div class="controls">
+      <button class="primary" id="mmConnect">🦊 Connecter MetaMask</button>
+      <button id="mmNet" style="display:none">Passer sur le réseau Hardhat</button>
+    </div>
+    <div id="mmStatus" class="note" style="margin-top:8px"></div>
+    <div id="mmForm" style="display:none">
+      <div class="inl">
+        <label>Acheter à <select id="mmSeller"></select></label>
+        <label><input type="number" id="mmWh" value="1000" min="1" step="100" style="width:110px"> Wh</label>
+        <button class="primary" id="mmBuy">Acheter l'énergie (signature MetaMask)</button>
+      </div>
+      <div class="inl">
+        <label><input type="number" id="mmSur" value="5000" min="1" step="500" style="width:110px"> Wh</label>
+        <button id="mmDecl">Déclarer ce surplus au contrat</button>
+      </div>
+    </div>
+    <div id="mmResult"></div>
+    <details><summary>Comptes du réseau (clés de test publiques de Hardhat)</summary><div class="tablewrap"><table id="tAcc"></table></div></details>
   </div>
 
   <div class="card">
@@ -135,7 +196,8 @@ ol,ul{margin:6px 0 0;padding-left:22px}
         <li>Cochez « Simuler une fraude » : Maison Delta double sa production déclarée de 11h à 14h. L'IA lève des alertes et ramène la valeur à ce qui est plausible.</li>
         <li>Décochez l'IA avec la fraude active : Delta gagne des jetons en trop, personne ne le détecte.</li>
         <li>Baissez le quota à 3 kWh : les vendeurs atteignent leur limite et le contrat refuse les ventes suivantes.</li>
-        <li>Cliquez sur « Falsifier un ancien échange » : la blockchain devient invalide.</li>
+        <li>Cliquez sur « Falsifier un ancien échange » : la chaîne SHA-256 pédagogique devient invalide.</li>
+        <li>Avec le réseau Hardhat lancé (<code>npx hardhat node</code>) : la section 7 montre les vrais blocs et transactions, et la section 8 permet de signer un achat avec MetaMask.</li>
       </ol>
       <p class="note"><b>Deux modes.</b> Servie par <code>scripts/serve_dashboard.py</code>, la page affiche les données calculées par le code Python du projet (bandeau « serveur Python »). Ouverte directement (double-clic), elle utilise une copie de la logique en JavaScript, avec une régression par créneau horaire pour l'IA : les principes et les ordres de grandeur sont les mêmes, les valeurs exactes diffèrent légèrement.</p>
     </details>
@@ -336,7 +398,7 @@ function applyRemote(st) {
                 remaining: n => st.households.find(h => h.name === n).quota_left_wh },
     chain: { blocks: st.blocks, validate: () => ({ ok: st.valid, bad: st.bad }) },
     hour: st.hour, done: st.done, readings: st.readings, trades: st.trades,
-    anomalies: st.anomalies, rejected: st.rejected,
+    anomalies: st.anomalies, rejected: st.rejected, chainMode: st.chainMode, ledger: st.ledger,
   };
   FORECASTER = st.forecaster;
 }
@@ -454,7 +516,9 @@ function table(el, head, rows, numCols = []) {
     rows.map(r => `<tr>${r.map((x, i) => `<td class="${numCols.includes(i) ? "n" : ""}">${x}</td>`).join("")}</tr>`).join("");
 }
 
+let CHAIN = null, chainBusy = false, lastChain = 0, chainTimer = null;
 function render() {
+  if (REMOTE) { loadChain(); clearTimeout(chainTimer); chainTimer = setTimeout(() => loadChain(true), 900); }
   const v = S.chain.validate();
   $("bar").style.width = Math.min(100, Math.max(0, ((S.done ? 20 : S.hour) - 6) / 14 * 100)) + "%";
   $("hourLabel").textContent = S.done ? "Journée terminée (20h00). « Un pas » démarre un nouveau jour." : `Heure simulée : ${hhmm(S.hour)}`;
@@ -513,6 +577,123 @@ function render() {
 }
 
 /* =====================================================================
+   Réseau blockchain : explorateur de blocs + MetaMask
+   Les données viennent du serveur Python, qui interroge le nœud Hardhat (JSON-RPC).
+   ===================================================================== */
+const esc = x => String(x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sh = (x, a = 10, b = 6) => !x ? "—" : x.length > a + b + 1 ? x.slice(0, a) + "…" + x.slice(-b) : x;
+async function loadChain(force) {
+  if (!REMOTE || chainBusy) return;
+  if (!force && Date.now() - lastChain < 900) return;
+  chainBusy = true;
+  try { CHAIN = await api("api/chain"); lastChain = Date.now(); renderChain(); }
+  catch (e) { /* serveur occupé : on réessaiera */ }
+  finally { chainBusy = false; }
+}
+function renderChain() {
+  const C = CHAIN, on = C && C.enabled;
+  $("netBar").style.display = REMOTE ? "block" : "none";
+  $("expCard").style.display = on ? "block" : "none";
+  $("mmCard").style.display = on ? "block" : "none";
+  $("kpiChain").style.display = on ? "block" : "none";
+  if (!on) {
+    $("netFlow").innerHTML = "";
+    $("netChips").innerHTML = `<div class="banner warn" style="width:100%">⚠️ ${esc(C ? C.message : "Blockchain non connectée")} Le dashboard fonctionne alors avec les règles du contrat reproduites en Python.</div>`;
+    return;
+  }
+  $("kChain").textContent = C.blockNumber + 1;
+  $("netFlow").innerHTML = '<span class="node on">Remix IDE (contrat .sol)</span>⇄<span class="node on">MetaMask (wallet)</span>⇄<span class="node on">Réseau Hardhat (nœud P2P simulé)</span>⇄<span class="node on">Python + dashboard</span>';
+  $("netChips").innerHTML =
+    `<span class="chip">Réseau : <b>${esc(C.client.split("/")[0])}</b> · <span class="mono">${esc(C.rpc)}</span></span>` +
+    `<span class="chip">chainId : <b>${C.chainId}</b></span>` +
+    `<span class="chip">Dernier bloc : <b>#${C.blockNumber}</b></span>` +
+    `<span class="chip">Contrat EnergyP2P : <b class="mono" title="${C.contract}">${sh(C.contract, 8, 6)}</b></span>` +
+    `<span class="chip">Échanges on-chain : <b>${C.tradeCount}</b></span><span class="chip">Alertes on-chain : <b>${C.alertCount}</b></span>`;
+  $("expInteg").innerHTML = C.linked
+    ? `<div class="banner ok">✅ Chaîne vérifiée : ${C.checked} blocs lus sur le nœud, le « parentHash » de chacun est bien le hash du bloc précédent. Aucune transaction passée ne peut être modifiée sans casser tous les blocs suivants.</div>`
+    : `<div class="banner bad">❌ Rupture de la chaîne au bloc ${C.brokenAt}.</div>`;
+  table($("tBlocks"), ["Bloc", "Hash", "Hash du parent", "Heure", "Transactions", "Gaz utilisé"],
+    C.blocks.slice(0, 10).map(b => [b.number, `<code>${sh(b.hash)}</code>`, `<code>${sh(b.parent)}</code>`,
+      new Date(b.time * 1000).toLocaleTimeString(), b.txs.length, b.gasUsed.toLocaleString("fr-FR")]), [0, 4, 5]);
+  const txs = C.blocks.flatMap(b => b.txs.map(t => [b.number, `<code>${sh(t.hash)}</code>`, esc(t.fromLabel), t.method, esc(t.toLabel),
+    t.ok ? '<span class="ok">✓ succès</span>' : '<span class="bad">✗ annulée</span>'])).slice(0, 14);
+  table($("tTx"), ["Bloc", "Hash de la transaction", "De", "Fonction du contrat", "Vers", "Statut"], txs, [0]);
+  $("tcount").textContent = C.tradeCount; $("acount").textContent = C.alertCount;
+  table($("tOnTrades"), ["#", "Vendeur", "Acheteur", "Énergie (kWh)", "Total (jetons)"],
+    C.trades.map(t => [t.id, esc(t.seller), esc(t.buyer), f2(t.energy_wh / 1000, 3), f2(t.total / SCALE, 3)]), [3, 4]);
+  $("tOnAlerts").innerHTML = C.alerts.length ? "" : '<tr><td class="note">Aucune alerte enregistrée.</td></tr>';
+  if (C.alerts.length) table($("tOnAlerts"), ["#", "Foyer", "Déclaré (W)", "Plausible (W)"],
+    C.alerts.map(a => [a.id, esc(a.account), a.declared_w, a.expected_w]), [2, 3]);
+  table($("tAcc"), ["Compte Hardhat", "Rôle", "Adresse"], C.accounts.map(a => [`#${a.index}`, esc(a.label), `<code>${a.address}</code>`]));
+  renderMM();
+}
+
+/* ---- MetaMask ---- */
+const MM = { account: null, chainId: null };
+function mmMsg(html, cls = "") { $("mmResult").innerHTML = html ? `<div class="banner ${cls}">${html}</div>` : ""; }
+function renderMM() {
+  const C = CHAIN; if (!C || !C.enabled) return;
+  const has = !!window.ethereum;
+  $("mmConnect").textContent = MM.account ? "🦊 MetaMask connecté" : "🦊 Connecter MetaMask";
+  const right = MM.chainId && parseInt(MM.chainId, 16) === C.chainId;
+  $("mmNet").style.display = MM.account && !right ? "inline-block" : "none";
+  const me = MM.account && C.households.find(h => h.address.toLowerCase() === MM.account.toLowerCase());
+  let st = "";
+  if (!has) st = "⚠️ MetaMask n'est pas détecté dans ce navigateur (installez l'extension depuis metamask.io, puis rechargez la page).";
+  else if (!MM.account) st = "Cliquez sur « Connecter MetaMask ».";
+  else {
+    st = `Compte : <code>${MM.account}</code>`;
+    if (!right) st += `<br>⚠️ Mauvais réseau (chainId ${parseInt(MM.chainId, 16)}) : passez sur « Hardhat Localhost » (chainId ${C.chainId}).`;
+    else if (me) st += `<br>✅ Foyer : <b>${esc(me.name)}</b> · solde ${f2(me.tokens_milli / SCALE, 2)} jetons · surplus en vente ${me.energy_wh} Wh`;
+    else st += "<br>⚠️ Ce compte n'est pas un foyer enregistré dans le contrat : importez dans MetaMask la clé du compte #2 (Maison Beta) listée ci-dessous.";
+  }
+  $("mmStatus").innerHTML = st;
+  $("mmForm").style.display = MM.account && right && me ? "block" : "none";
+  const sel = $("mmSeller"), keep = sel.value;
+  sel.innerHTML = C.households.filter(h => !me || h.address !== me.address)
+    .map(h => `<option value="${esc(h.name)}">${esc(h.name)} (surplus ${h.energy_wh} Wh, quota restant ${h.quota_left_wh} Wh)</option>`).join("");
+  if (keep) sel.value = keep;
+}
+async function mmConnect() {
+  if (!window.ethereum) { renderMM(); return; }
+  try {
+    const acc = await ethereum.request({ method: "eth_requestAccounts" });
+    MM.account = acc[0]; MM.chainId = await ethereum.request({ method: "eth_chainId" });
+  } catch (e) { mmMsg("Connexion refusée : " + esc(e.message || e), "bad"); }
+  renderMM();
+}
+async function mmNetwork() {
+  const hex = "0x" + CHAIN.chainId.toString(16);
+  try { await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] }); }
+  catch (e) {
+    try {
+      await ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: hex, chainName: "Hardhat Localhost",
+        rpcUrls: [CHAIN.rpc], nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 } }] });
+    } catch (e2) { mmMsg("Impossible de changer de réseau : " + esc(e2.message || e2), "bad"); }
+  }
+  MM.chainId = await ethereum.request({ method: "eth_chainId" }); renderMM();
+}
+async function mmSend(fn, q) {
+  mmMsg("");
+  try {
+    const cd = await api(`api/calldata?fn=${fn}&${q}`);
+    if (cd.error) throw new Error(cd.error);
+    mmMsg("Confirmez la transaction dans la fenêtre MetaMask…", "warn");
+    // gaz fixé : même si le contrat refuse, la transaction est minée (statut « annulée ») et visible dans l'explorateur
+    const hash = await ethereum.request({ method: "eth_sendTransaction", params: [{ from: MM.account, to: cd.to, data: cd.data, gas: "0x493e0" }] });
+    mmMsg(`Transaction envoyée : <code>${hash}</code>. Elle apparaît dans l'explorateur (section 7). Si elle est « annulée », c'est le contrat qui a refusé (quota, surplus ou jetons insuffisants).`, "ok");
+    $("lkq").value = hash;
+    await new Promise(r => setTimeout(r, 600)); await loadChain(true);
+  } catch (e) { mmMsg("Transaction non envoyée : " + esc(e.message || e), "bad"); }
+}
+async function lookup() {
+  const q = $("lkq").value.trim(); if (!q) return;
+  const r = await api("api/chain/lookup?q=" + encodeURIComponent(q));
+  const o = $("lkout"); o.style.display = "block";
+  o.textContent = `[${r.type}]\n` + JSON.stringify(r.data !== undefined ? (r.receipt ? { transaction: r.data, receipt: r.receipt } : r.data) : r, null, 2);
+}
+
+/* =====================================================================
    Commandes
    ===================================================================== */
 function stopPlay() { if (timer) { clearInterval(timer); timer = null; } $("btnPlay").textContent = "🎬 Lecture automatique"; }
@@ -545,6 +726,14 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btnDay").onclick = runDay;
   $("btnReset").onclick = reset;
   $("btnTamper").onclick = tamper;
+  $("mmConnect").onclick = mmConnect; $("mmNet").onclick = mmNetwork; $("lkb").onclick = lookup;
+  $("lkq").addEventListener("keydown", e => { if (e.key === "Enter") lookup(); });
+  $("mmBuy").onclick = () => mmSend("buyEnergy", `seller=${encodeURIComponent($("mmSeller").value)}&wh=${+$("mmWh").value}&price=15000`);
+  $("mmDecl").onclick = () => mmSend("declareSurplus", `wh=${+$("mmSur").value}`);
+  if (window.ethereum) {
+    ethereum.on && ethereum.on("accountsChanged", a => { MM.account = a[0] || null; renderMM(); });
+    ethereum.on && ethereum.on("chainChanged", c => { MM.chainId = c; renderMM(); });
+  }
   ["optAI", "optFraud", "optQuota"].forEach(id => $(id).addEventListener("change", reset));
   $("optQuota").addEventListener("input", () => { $("quotaVal").textContent = $("optQuota").value; });
   $("optSpeed").addEventListener("input", () => {
@@ -557,6 +746,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     $("srcInfo").textContent = "Les données affichées sont calculées par le code Python du projet (serveur local).";
     $("srcBadge").innerHTML = "✅ Source des données : <b>serveur Python</b> (SmartGrid, contrat, blockchain, IA). Ce navigateur ne fait qu'afficher.";
   }
+  window.addEventListener("focus", () => { if (REMOTE) loadChain(true); });
   await newSim(); render();
   window.App = { sha256, get S() { return S; }, simStep, runDay, reset, get F() { return FORECASTER; }, tamper, get remote() { return REMOTE; } };
 });

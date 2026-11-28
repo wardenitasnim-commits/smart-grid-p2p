@@ -31,6 +31,16 @@ contract EnergyP2P {
     address[] public householdList;
     Trade[] public trades;
 
+    /// @dev Alerte de fraude enregistree dans la blockchain (compteur qui declare plus que la prevision IA)
+    struct Alert {
+        uint256 id;
+        address account;
+        uint256 declaredW;  // puissance declaree par le compteur, en W
+        uint256 expectedW;  // puissance plausible selon la prevision IA, en W
+        uint256 timestamp;
+    }
+    Alert[] public alerts;
+
     event HouseholdRegistered(address indexed account, string name, uint256 quotaWh);
     event SurplusDeclared(address indexed account, uint256 energyWh);
     event QuotaUpdated(address indexed account, uint256 quotaWh);
@@ -43,6 +53,7 @@ contract EnergyP2P {
         uint256 totalPrice
     );
     event TokensDeposited(address indexed account, uint256 amount);
+    event FraudDetected(uint256 indexed id, address indexed account, uint256 declaredW, uint256 expectedW);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "Reserve au proprietaire");
@@ -131,6 +142,15 @@ contract EnergyP2P {
         emit TradeExecuted(id, seller, msg.sender, energyWh, total);
     }
 
+    /// @notice Le proprietaire (l'operateur du reseau, qui execute l'IA) inscrit une alerte de fraude
+    ///         dans la blockchain : elle ne pourra plus etre modifiee ni effacee.
+    function reportFraud(address account, uint256 declaredW, uint256 expectedW) external onlyOwner {
+        require(households[account].registered, "Foyer inconnu");
+        uint256 id = alerts.length;
+        alerts.push(Alert(id, account, declaredW, expectedW, block.timestamp));
+        emit FraudDetected(id, account, declaredW, expectedW);
+    }
+
     function depositTokens(address account, uint256 amount) external onlyOwner {
         require(households[account].registered, "Foyer inconnu");
         households[account].tokenBalance += amount;
@@ -144,6 +164,18 @@ contract EnergyP2P {
             return 0;
         }
         return dailyQuotaWh[account] - soldTodayWh[account];
+    }
+
+    function tokenBalanceOf(address account) external view returns (uint256) {
+        return households[account].tokenBalance;
+    }
+
+    function energyBalanceOf(address account) external view returns (uint256) {
+        return households[account].energyBalance;
+    }
+
+    function getAlertCount() external view returns (uint256) {
+        return alerts.length;
     }
 
     function getTradeCount() external view returns (uint256) {

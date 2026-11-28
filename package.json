@@ -1,0 +1,13 @@
+{
+  "name": "smart-grid-p2p",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Réseau blockchain local (Hardhat) du projet Smart Grid P2P",
+  "scripts": {
+    "compile": "hardhat compile",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "hardhat": "^2.22.0"
+  }
+}

@@ -11,4 +11,10 @@ OK  test_pas_d_echange_gratuit
 OK  test_api_web_reflete_la_simulation_python
     (ignoré : web3/solc indisponible : ModuleNotFoundError)
 OK  test_web3_optionnel
-Tous les tests passent ✅  (12 tests)
+OK  test_keccak_et_abi
+OK  test_ledger_blockchain_identique_au_python
+OK  test_explorateur_et_alertes_sur_la_chaine
+OK  test_contrat_refuse_sur_la_chaine
+    (ignoré : Contrat non compilé : lancez « npx hardhat compile » à la racine du projet.)
+OK  test_chain_hardhat_reel
+Tous les tests passent ✅  (17 tests)

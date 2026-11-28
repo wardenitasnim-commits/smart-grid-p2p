@@ -188,7 +188,7 @@ smart-grid-p2p/
 ├── tests/test_smartgrid.py        # 17 tests automatiques
 ├── tests/mock_node.py             # faux nœud JSON-RPC pour les tests
 ├── notebooks/                     # version Colab pas à pas
-├── docs/                          # ARCHITECTURE, DEMO, images, résultats
+├── docs/                          # ARCHITECTURE, images, résultats, sorties
 └── .github/workflows/tests.yml    # tests automatiques à chaque push
 ```
 

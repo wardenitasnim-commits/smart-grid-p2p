@@ -8,7 +8,9 @@
 
 **Auteurs :** Tasnim Wardeni et Nada Mahjoub (binôme), filière MPIASER, 2026
 
-**Lancement rapide (version complète avec blockchain) :** 3 terminaux : `npx hardhat node` (réseau), `python scripts/serve_dashboard.py` (dashboard), puis http://localhost:8000. Détails en [section 10](#10-installation-et-lancement). Sans Node.js, le dashboard fonctionne quand même en mode local.
+**Lancement rapide (version complète avec blockchain) :** 2 terminaux : `npx hardhat node` (réseau), `python scripts/serve_dashboard.py` (dashboard), puis http://localhost:8000. Détails en [section 10](#10-installation-et-lancement). Sans Node.js, le dashboard fonctionne quand même en mode local.
+
+**Ce que le projet démontre :** (1) un smart contract Solidity ; (2) un réseau Ethereum local (Hardhat) qui stocke **tout l'historique** (aucune base de données) ; (3) MetaMask et Remix reliés au même contrat ; (4) un explorateur de blocs dans le dashboard ; (5) le même contrat déployé sur le testnet public **Sepolia** ([§6.9](#69-déploiement-du-même-contrat-sur-sepolia-réseau-de-test-public)).
 
 ![Dashboard](docs/images/dashboard_fraude_ia.png)
 
@@ -427,6 +429,22 @@ Le contrat `EnergyP2P.sol` a aussi été déployé sur **Sepolia** (réseau de t
 4. `declareSurplus(20000)` par Alpha.
 5. `buyEnergy(Alpha, 2000, 15)` par Beta : 2 kWh à 15 jetons/kWh, soit 30 jetons.
 6. Vérification avec `trades(0)` : vendeur Alpha, acheteur Beta, 2000 Wh, prix unitaire 15, prix total 30.
+
+**Preuves (captures)**
+
+| 1. MetaMask : déploiement sur Sepolia | 2. Remix : contrat déployé (badge Sepolia) | 3. Remix : les 5 transactions |
+|---|---|---|
+| ![](docs/sepolia/01-metamask-deploiement.png) | ![](docs/sepolia/02-remix-contrat-sepolia.png) | ![](docs/sepolia/03-remix-transactions.png) |
+
+`trades(0)` lit directement l'état du contrat sur Sepolia :
+
+![trades(0) dans Remix](docs/sepolia/04-remix-trades-0.png)
+
+La transaction d'achat sur Etherscan (statut **Success**, bloc 12245383, envoyée par le compte de Beta), puis les appels reçus par le contrat (onglet *Internal Transactions*) :
+
+![Transaction d'achat sur Etherscan](docs/sepolia/05-etherscan-achat.png)
+
+![Appels internes vers le contrat sur Etherscan](docs/sepolia/06-etherscan-internal-txns.png)
 
 **Remarques**
 

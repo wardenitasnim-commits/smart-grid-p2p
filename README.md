@@ -62,7 +62,7 @@ Paramètres : de 6h à 20h par pas de 30 min, prix 15 jetons/kWh, 1000 jetons pa
 
 **L'historique est dans la blockchain, pas dans une base de données** : chaque échange et chaque alerte de fraude sont des transactions du smart contract.
 
-> ⚠️ Les compteurs et la météo sont **simulés**, et le réseau est un nœud Ethereum **local** (Hardhat), pas un réseau public. Voir [Limites](#13-limites-et-perspectives).
+> ⚠️ Les compteurs et la météo sont **simulés**, et le réseau principal est un nœud Ethereum **local** (Hardhat) ; le même contrat est aussi déployé sur le testnet public **Sepolia** (§6.9). Voir [Limites](#13-limites-et-perspectives).
 
 ---
 
@@ -305,7 +305,7 @@ Correspondance avec le schéma demandé :
 | Smart contract | `contracts/EnergyP2P.sol` (Solidity 0.8.24), compilé par Hardhat |
 | Remix IDE | Remix se connecte via MetaMask au même réseau et pilote **le même contrat** (*At Address*) |
 | Wallet / MetaMask | extension MetaMask, réseau « Hardhat Localhost », comptes de test importés |
-| Réseau P2P (Sepolia / **Hardhat** / Ganache) | **Hardhat** (nœud local d'essai) ; Sepolia possible, voir [§13](#13-limites-et-perspectives) |
+| Réseau P2P (Sepolia / **Hardhat** / Ganache) | **Hardhat** (nœud local, utilisé par le dashboard) **et Sepolia** (même contrat déployé sur un testnet public, voir [§6.9](#69-déploiement-du-même-contrat-sur-sepolia-réseau-de-test-public)) |
 | Explorateur de blockchain | section « Explorateur » du dashboard (blocs, transactions, recherche, vérification des hash) |
 | Historique stocké en blockchain | tableaux `trades[]` et `alerts[]` du contrat + blocs du nœud ; aucune base de données |
 
@@ -407,6 +407,33 @@ Achat `buyEnergy` lancé **depuis Remix**, confirmé dans MetaMask, puis visible
 | Trois achats invalides | blocs 460 à 462 annulés, raisons lues dans MetaMask et dans Hardhat |
 | Remix : `getTradeCount` | 63, puis `trades(62)` et `tokenBalanceOf` cohérents avec le dashboard |
 | Remix : `buyEnergy` de 500 Wh | bloc 463, `getTradeCount` = 64, visible dans l'explorateur |
+
+### 6.9 Déploiement du même contrat sur Sepolia (réseau de test public)
+
+Le contrat `EnergyP2P.sol` a aussi été déployé sur **Sepolia** (réseau de test public d'Ethereum, chain ID 11155111) avec Remix et MetaMask, le 30 novembre 2026. Le code du contrat n'a **pas été modifié** par rapport à la version testée sur Hardhat.
+
+| Élément | Valeur |
+|---|---|
+| Contrat | [`0x5702717F607Fd22C87190fE63522b2077663DF30`](https://sepolia.etherscan.io/address/0x5702717F607Fd22C87190fE63522b2077663DF30) |
+| Alpha (vendeur, compte 1) | `0xf86C96fe325b429c1490Ba221218a4d3966FA5f8` |
+| Beta (acheteur, compte 2) | `0x86DBbA5dE3dB29Cd2d4dfe2fcdE488CdB5E735CB` |
+| Transaction d'achat (`buyEnergy`) | [`0x67932b4f…e374d16d`](https://sepolia.etherscan.io/tx/0x67932b4fccb079e00e2fde28243f5c6514f25188cbeca070b0634e7be374d16d) (statut Success, bloc 12245383) |
+
+**Étapes réalisées**
+
+1. Ajout du réseau Sepolia à MetaMask et obtention d'ETH de test gratuits (faucet à minage).
+2. Déploiement depuis Remix (*Environment* : Browser Extension → MetaMask, réseau Sepolia).
+3. `registerHousehold` pour Alpha et Beta (1000 jetons, quota 10 000 Wh).
+4. `declareSurplus(20000)` par Alpha.
+5. `buyEnergy(Alpha, 2000, 15)` par Beta : 2 kWh à 15 jetons/kWh, soit 30 jetons.
+6. Vérification avec `trades(0)` : vendeur Alpha, acheteur Beta, 2000 Wh, prix unitaire 15, prix total 30.
+
+**Remarques**
+
+- Les ETH de Sepolia sont gratuits et sans valeur : ce déploiement n'a coûté aucun argent réel. Seuls des comptes créés par MetaMask ont été utilisés (jamais les clés publiques de Hardhat).
+- MetaMask a fait passer l'appel par son module de délégation : sur Etherscan, l'appel au contrat apparaît dans l'onglet *Internal Txns* et non dans la liste *Transactions* du contrat.
+- Le code source n'a pas été « vérifié » sur Etherscan ; l'état du contrat se lit avec `trades(0)` dans Remix.
+- Le dashboard reste sur le réseau Hardhat local : il envoie des centaines de transactions, trop pour un testnet public. Sepolia sert à montrer que le même contrat fonctionne sur un réseau public.
 
 ---
 
@@ -644,15 +671,15 @@ Blockchain valide                : OUI ✅
 **Limites**
 - Compteurs, météo et données de l'IA **simulés** ; les performances de l'IA sont élevées par construction.
 - Le réseau est **un seul nœud Hardhat local** : il reproduit le fonctionnement d'Ethereum (blocs, transactions, gas, signatures MetaMask) mais **sans pairs ni consensus distribué**. Ce n'est pas un réseau public.
-- **Aucun déploiement sur un testnet public (Sepolia)** n'a été fait à ce jour (voir ci-dessous).
+- Le contrat est déployé sur **Sepolia** (réseau de test), mais pas sur un réseau principal ; **le dashboard ne fonctionne que sur Hardhat local** (§6.9).
 - Les transactions du simulateur sont envoyées depuis les comptes déverrouillés de Hardhat ; seuls les achats faits via MetaMask sont signés par un portefeuille.
 - Chaque réinitialisation du dashboard déploie une **nouvelle instance** du contrat sur le même nœud (l'historique des anciennes reste dans la chaîne).
 - `chain.py` est un client **écrit pour ce projet** (bibliothèque standard) ; `Web3Ledger` (web3.py) n'a jamais été exécuté.
 - Prix fixe (15 jetons/kWh), pas de marché dynamique ni de pertes en ligne ; seule la sur-déclaration est détectée.
 
-**Sepolia : possible, non nécessaire pour la démo.** Le même contrat peut être déployé sur le testnet public Sepolia sans changer le code Solidity : MetaMask sur le réseau Sepolia, ETH de test gratuits (faucet), *Deploy* depuis Remix avec l'environnement MetaMask, puis consultation de l'adresse sur https://sepolia.etherscan.io. Nous avons choisi Hardhat comme réseau principal pour sa rapidité et sa fiabilité en démonstration.
+**Sepolia.** Le même contrat a été déployé et testé sur Sepolia (§6.9). Le dashboard n'y tourne pas : il envoie des centaines de transactions et nécessiterait des clés, des fonds de test et une configuration réseau dédiés. Hardhat reste donc le réseau principal de la démonstration.
 
-**Perspectives** : déploiement Sepolia, vrais compteurs (MQTT/Linky), plusieurs nœuds, prix dynamique, oracles pour les mesures, modèles météo réels, stockage (batteries), signature des mesures par les compteurs.
+**Perspectives** : dashboard relié à Sepolia (signature par clés propres), vérification du code sur Etherscan, vrais compteurs (MQTT/Linky), plusieurs nœuds, prix dynamique, oracles pour les mesures, modèles météo réels, stockage (batteries), signature des mesures par les compteurs.
 
 ---
 
@@ -678,7 +705,7 @@ Blockchain valide                : OUI ✅
 | ABI | description des fonctions du contrat, nécessaire pour encoder les appels |
 | JSON-RPC | protocole HTTP/JSON pour parler à un nœud Ethereum (`eth_sendTransaction`…) |
 | Explorateur de blocs | page qui affiche blocs, transactions et adresses (ici dans le dashboard) |
-| Testnet (Sepolia) | réseau public d'essai avec des ETH sans valeur |
+| Testnet (Sepolia) | réseau public d'essai avec des ETH sans valeur ; le contrat y est déployé (§6.9) |
 | chainId | identifiant du réseau (31337 pour Hardhat) |
 
 ---
@@ -687,4 +714,4 @@ Blockchain valide                : OUI ✅
 
 Projet pédagogique réalisé dans le cadre du mini-projet IASER, filière MPIASER, par Tasnim Wardeni et Nada Mahjoub.
 
-Outils utilisés : Python, numpy, scikit-learn, Solidity, Hardhat (Node.js), MetaMask, Remix, HTML/JavaScript, Streamlit, GitHub Actions et un assistant d'IA pour l'aide au développement.
+Outils utilisés : Python, numpy, scikit-learn, Solidity, Hardhat (Node.js), MetaMask, Remix, HTML/JavaScript, Streamlit, GitHub Actions.
